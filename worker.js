@@ -1,0 +1,163 @@
+const HUB_ORIGIN = 'https://hub.note1803e.workers.dev';
+const COOKIE = 'maintenance_session';
+const SESSION_SECONDS = 60 * 60 * 12;
+const ADMIN_EMAILS = ['note1803e@gmail.com'];
+const DEFAULT_STATE = {
+  settings: {
+    appName: 'Smart Maintenance Hub', appSubtitle: 'ระบบซ่อมบำรุงในอาคาร', theme: 'cyan',
+    logo: { mode: 'emoji', emoji: '🏢', bg: '#06b6d4', dataUrl: '' },
+    background: { mode: 'preset', preset: 'slate', gradC1: '#0f172a', gradC2: '#1e1b4b', gradAngle: 135, imageUrl: '', dim: 45, blur: 0, orbs: true },
+    motion: 'dynamic', menuLabels: { dashboard: 'ภาพรวมระบบ', schedule: 'ตารางซ่อมบำรุง', assets: 'ทะเบียนทรัพย์สิน', plans: 'แผนการซ่อม & PM', request: 'แจ้งซ่อมล่วงหน้า', settings: 'ตั้งค่าระบบอิสระ' }
+  },
+  categories: [
+    { name: 'ระบบแอร์', color: '#38bdf8' }, { name: 'ระบบไฟฟ้า', color: '#f59e0b' },
+    { name: 'ระบบประปา', color: '#10b981' }, { name: 'ลิฟต์และบันไดเลื่อน', color: '#a855f7' },
+    { name: 'โครงสร้างและทั่วไป', color: '#f43f5e' }
+  ],
+  locations: ['อาคาร A ชั้น 1 ล็อบบี้', 'อาคาร A ชั้น 3 ห้องประชุม', 'อาคาร B ชั้น 2 สำนักงาน', 'ห้องปั๊มน้ำ ชั้นใต้ดิน B1', 'ดาดฟ้า อาคาร A'],
+  technicians: ['ช่างสมชาย (ไฟฟ้า)', 'ช่างวิชัย (แอร์)', 'ช่างนพดล (ประปา)', 'ทีมช่างอาคารกลาง'],
+  assets: [], tickets: [], pmPlans: []
+};
+const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra } });
+const corsHeaders = (origin) => ({ 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true', 'Vary': 'Origin' });
+const randomToken = (n = 32) => { const b = new Uint8Array(n); crypto.getRandomValues(b); return [...b].map(x => x.toString(16).padStart(2, '0')).join(''); };
+async function sha(value) { const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)); return [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+function cookieValue(request, name) { const raw = request.headers.get('Cookie') || ''; for (const part of raw.split(';')) { const i = part.indexOf('='); if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim()); } return ''; }
+function cookie(token, maxAge = SESSION_SECONDS) { return `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`; }
+function validOrigin(request) { const origin = request.headers.get('Origin'); return !origin || origin === new URL(request.url).origin; }
+function mergeState(input) {
+  const out = structuredClone(DEFAULT_STATE);
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return out;
+  out.settings = { ...out.settings, ...(input.settings || {}), background: { ...out.settings.background, ...(input.settings?.background || {}) }, menuLabels: { ...out.settings.menuLabels, ...(input.settings?.menuLabels || {}) } };
+  for (const key of ['categories', 'locations', 'technicians', 'assets', 'tickets', 'pmPlans']) if (Array.isArray(input[key])) out[key] = input[key];
+  return out;
+}
+async function ensureSchema(env) {
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS app_state (id TEXT PRIMARY KEY, state_json TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS app_backups (id TEXT PRIMARY KEY, object_key TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, note TEXT)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS app_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, email TEXT NOT NULL, display_name TEXT, role TEXT NOT NULL CHECK(role IN ('admin','user')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, expires_at TEXT NOT NULL, revoked_at TEXT)`),
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_app_sessions_user ON app_sessions(user_id)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS app_audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, email TEXT NOT NULL, action TEXT NOT NULL, collection TEXT, record_id TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, details_json TEXT)`),
+    env.DB.prepare(`INSERT OR IGNORE INTO app_state (id,state_json) VALUES ('main',?)`).bind(JSON.stringify(DEFAULT_STATE))
+  ]);
+}
+async function getSession(request, env) {
+  const token = cookieValue(request, COOKIE); if (!token) return null;
+  const row = await env.DB.prepare(`SELECT user_id,email,display_name,role,expires_at FROM app_sessions WHERE token_hash=? AND revoked_at IS NULL AND expires_at>CURRENT_TIMESTAMP`).bind(await sha(token)).first();
+  return row ? { ...row, tokenHash: await sha(token) } : null;
+}
+function roleFor(email, env) { const allowed = (env.ADMIN_EMAILS || ADMIN_EMAILS.join(',')).split(',').map(x => x.trim().toLowerCase()).filter(Boolean); return allowed.includes(String(email || '').toLowerCase()) ? 'admin' : 'user'; }
+async function audit(env, user, action, collection = null, recordId = null, details = null) {
+  await env.DB.prepare(`INSERT INTO app_audit_log(user_id,email,action,collection,record_id,details_json) VALUES(?,?,?,?,?,?)`).bind(user.user_id || user.id,user.email,action,collection,recordId,details ? JSON.stringify(details) : null).run();
+}
+async function readState(env) {
+  const row = await env.DB.prepare(`SELECT state_json,updated_at FROM app_state WHERE id='main'`).first();
+  return { state: mergeState(row ? JSON.parse(row.state_json) : DEFAULT_STATE), updatedAt: row?.updated_at || null };
+}
+async function writeStateCAS(env, next, expectedUpdatedAt) {
+  const result = await env.DB.prepare(`UPDATE app_state SET state_json=?,updated_at=strftime('%Y-%m-%d %H:%M:%f','now') WHERE id='main' AND updated_at=?`).bind(JSON.stringify(next), expectedUpdatedAt).run();
+  return Number(result.meta?.changes || 0) === 1;
+}
+async function appendRecord(env, user, collection, item) {
+  if (!['tickets','assets','pmPlans'].includes(collection)) throw new Error('Collection is not allowed for user-created records');
+  if (!item || typeof item !== 'object' || Array.isArray(item) || !String(item.id || '').trim() || JSON.stringify(item).length > 50000) throw new Error('Invalid record or record too large');
+  for (let attempt=0; attempt<4; attempt++) {
+    const current = await readState(env);
+    const list = current.state[collection];
+    let safeId = String(item.id);
+    if (list.some(x => String(x.id) === safeId)) safeId = `${safeId}-${randomToken(3).slice(0,6)}`;
+    const safeItem = { ...item, id: safeId, created_by: user.user_id || user.id, created_by_email: user.email, created_at: new Date().toISOString() };
+    const next = { ...current.state, [collection]: [safeItem, ...list] };
+    if (await writeStateCAS(env, next, current.updatedAt)) {
+      await audit(env,user,'record.create',collection,String(item.id));
+      return safeItem;
+    }
+  }
+  throw new Error('ข้อมูลมีการเปลี่ยนแปลงพร้อมกัน กรุณาลองอีกครั้ง');
+}
+async function routeApi(request, env, url) {
+  const method = request.method;
+  if (method === 'OPTIONS') return new Response(null,{status:204,headers:{...corsHeaders(url.origin),'Access-Control-Allow-Methods':'GET,POST,PUT,DELETE,OPTIONS','Access-Control-Allow-Headers':'Content-Type'}});
+  if (!validOrigin(request) || (['POST','PUT','DELETE','PATCH'].includes(method) && request.headers.get('Origin') !== url.origin)) return json({ error: 'Origin not allowed' }, 403);
+  if (url.pathname === '/api/health' && method === 'GET') {
+    try { await ensureSchema(env); await env.BUCKET.list({limit:1}); const s=await readState(env); return json({ok:true,worker:'maintenance',d1:true,r2:true,hub:'https://hub.note1803e.workers.dev',cloudSync:true,auth:'hub-handoff',updatedAt:s.updatedAt}); }
+    catch(e) { return json({ok:false,error:'Cloud resource health check failed'},503); }
+  }
+  await ensureSchema(env);
+  if (url.pathname === '/api/auth/me' && method === 'GET') {
+    const user = await getSession(request,env); return user ? json({authenticated:true,user:{id:user.user_id,email:user.email,display_name:user.display_name},role:user.role}) : json({authenticated:false},401);
+  }
+  if (url.pathname === '/api/auth/logout' && method === 'POST') {
+    const token=cookieValue(request,COOKIE); if(token) await env.DB.prepare(`UPDATE app_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE token_hash=?`).bind(await sha(token)).run();
+    return json({ok:true},200, { 'Set-Cookie': cookie('',0) });
+  }
+  if (url.pathname === '/auth/callback' && method === 'GET') {
+    const code=url.searchParams.get('code')||''; if(code.length<32||code.length>128) return new Response('Invalid Hub handoff code',{status:400});
+    try {
+      const response=await fetch(HUB_ORIGIN+'/api/auth/exchange',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code,audience:'maintenance'})});
+      const data=await response.json().catch(()=>({})); if(!response.ok||!data.ok||!data.user?.id) return new Response('Hub authentication failed: '+(data.error||response.status),{status:401});
+      const token=randomToken(32), role=roleFor(data.user.email,env), expiresAt=new Date(Date.now()+SESSION_SECONDS*1000).toISOString().replace('T',' ').replace('Z','');
+      await env.DB.prepare(`INSERT INTO app_sessions(token_hash,user_id,email,display_name,role,expires_at) VALUES(?,?,?,?,?,?)`).bind(await sha(token),data.user.id,data.user.email,data.user.display_name||'',role,expiresAt).run();
+      return new Response(null,{status:303,headers:{Location:'/', 'Set-Cookie':cookie(token),'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
+    } catch(e) { return new Response('Hub authentication service unavailable',{status:503}); }
+  }
+  const user=await getSession(request,env); if(!user) return json({error:'ต้องเข้าสู่ระบบผ่าน Hub ก่อนใช้งาน'},401);
+  if(url.pathname==='/api/state'&&method==='GET') { const data=await readState(env); return json({...data,role:user.role,user:{id:user.user_id,email:user.email,display_name:user.display_name}}); }
+  if(url.pathname==='/api/state'&&method==='PUT') {
+    if(user.role!=='admin') return json({error:'เฉพาะ Admin เท่านั้นที่แก้ไขข้อมูลและการตั้งค่าได้'},403);
+    const body=await request.json().catch(()=>null); if(!body?.state || JSON.stringify(body.state).length > 1500000) return json({error:'Invalid state payload or state exceeds 1.5 MB'},400);
+    const next=mergeState(body.state); const current=await readState(env);
+    for (const collection of ['tickets','assets','pmPlans']) {
+      const oldById = new Map((current.state[collection] || []).map(item => [String(item.id), item]));
+      next[collection] = next[collection].map(item => {
+        const old = oldById.get(String(item.id));
+        if (old) return { ...item, created_by: old.created_by || null, created_by_email: old.created_by_email || null, created_at: old.created_at || null };
+        return { ...item, created_by: user.user_id, created_by_email: user.email, created_at: new Date().toISOString() };
+      });
+    }
+    const result=await env.DB.prepare(`UPDATE app_state SET state_json=?,updated_at=CURRENT_TIMESTAMP WHERE id='main'`).bind(JSON.stringify(next)).run();
+    await audit(env,user,'state.update',null,null,{previousUpdatedAt:current.updatedAt}); return json({ok:true,updatedAt:new Date().toISOString()});
+  }
+  const addMatch=url.pathname.match(/^\/api\/records\/(tickets|assets|pmPlans)$/);
+  if(addMatch&&method==='POST') {
+    const body=await request.json().catch(()=>null); try { const item=await appendRecord(env,user,addMatch[1],body?.item); return json({ok:true,item},201); } catch(e) { return json({error:e.message||'Unable to add record'},400); }
+  }
+  const recordMatch=url.pathname.match(/^\/api\/records\/(tickets|assets|pmPlans)\/([^/]+)$/);
+  if(recordMatch&&(method==='PUT'||method==='DELETE')) {
+    if(user.role!=='admin') return json({error:'User มีสิทธิ์เพิ่มข้อมูลใหม่เท่านั้น'},403);
+    const [,collection,id]=recordMatch; const current=await readState(env); let list=current.state[collection];
+    if(method==='DELETE') list=list.filter(x=>String(x.id)!==decodeURIComponent(id));
+    else { const body=await request.json().catch(()=>null); if(!body?.item) return json({error:'Invalid record'},400); list=list.map(x=>String(x.id)===decodeURIComponent(id)?body.item:x); }
+    const next={...current.state,[collection]:list}; await env.DB.prepare(`UPDATE app_state SET state_json=?,updated_at=CURRENT_TIMESTAMP WHERE id='main'`).bind(JSON.stringify(next)).run();
+    await audit(env,user,method==='DELETE'?'record.delete':'record.update',collection,decodeURIComponent(id)); return json({ok:true});
+  }
+  if(url.pathname==='/api/backup'&&method==='POST') {
+    if(user.role!=='admin') return json({error:'เฉพาะ Admin เท่านั้นที่สำรองข้อมูลได้'},403);
+    const data=await readState(env), id=randomToken(12), key=`backups/${new Date().toISOString().replace(/[:.]/g,'-')}-${id}.json`;
+    await env.BUCKET.put(key,JSON.stringify({format:'maintenance-v2-backup',version:1,createdAt:new Date().toISOString(),createdBy:user.email,state:data.state}),{httpMetadata:{contentType:'application/json'}});
+    await env.DB.prepare(`INSERT INTO app_backups(id,object_key,note) VALUES(?,?,?)`).bind(id,key,'Admin backup').run(); await audit(env,user,'backup.create'); return json({ok:true,id,key});
+  }
+  if(url.pathname==='/api/backups'&&method==='GET') {
+    if(user.role!=='admin') return json({error:'เฉพาะ Admin เท่านั้น'},403);
+    const rows=await env.DB.prepare(`SELECT id,object_key,created_at,note FROM app_backups ORDER BY created_at DESC LIMIT 50`).all(); return json({items:rows.results||[]});
+  }
+  const restore=url.pathname.match(/^\/api\/backup\/([^/]+)\/restore$/);
+  if(restore&&method==='POST') {
+    if(user.role!=='admin') return json({error:'เฉพาะ Admin เท่านั้นที่กู้คืนข้อมูลได้'},403);
+    const row=await env.DB.prepare(`SELECT object_key FROM app_backups WHERE id=?`).bind(restore[1]).first(); if(!row) return json({error:'Backup not found'},404);
+    const obj=await env.BUCKET.get(row.object_key); if(!obj) return json({error:'Backup file missing'},404);
+    const payload=await obj.json(); const next=mergeState(payload.state); await env.DB.prepare(`UPDATE app_state SET state_json=?,updated_at=CURRENT_TIMESTAMP WHERE id='main'`).bind(JSON.stringify(next)).run(); await audit(env,user,'backup.restore',null,restore[1]); return json({ok:true});
+  }
+  return json({error:'Not found'},404);
+}
+export default {
+  async fetch(request, env) {
+    const url=new URL(request.url);
+    if(url.pathname.startsWith('/api/')||url.pathname==='/auth/callback') {
+      try { return await routeApi(request,env,url); } catch(e) { return json({error:'Internal server error'},500); }
+    }
+    if(url.pathname==='/logout') return Response.redirect(url.origin+'/',303);
+    return env.ASSETS.fetch(request);
+  }
+};
