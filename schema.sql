@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS app_state (id TEXT PRIMARY KEY, state_json TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS app_backups (id TEXT PRIMARY KEY, object_key TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, note TEXT);
+CREATE TABLE IF NOT EXISTS app_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, email TEXT NOT NULL, display_name TEXT, role TEXT NOT NULL CHECK(role IN ('admin','user')), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, expires_at TEXT NOT NULL, revoked_at TEXT);
+CREATE INDEX IF NOT EXISTS idx_app_sessions_user ON app_sessions(user_id);
+CREATE TABLE IF NOT EXISTS app_audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, email TEXT NOT NULL, action TEXT NOT NULL, collection TEXT, record_id TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, details_json TEXT);
+INSERT OR IGNORE INTO app_state(id,state_json) VALUES('main','{"settings":{"appName":"Smart Maintenance Hub"},"categories":[],"locations":[],"technicians":[],"assets":[],"tickets":[],"pmPlans":[]}');
