@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "maintenance",
+  "main": "./worker.js",
+  "compatibility_date": "2026-12-29",
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "workers_dev": true,
+  "vars": { "ADMIN_EMAILS": "note1803e@gmail.com" },
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "d1_databases": [{ "binding": "DB", "database_name": "maintenance-v2", "database_id": "7d1a53c3-51f9-4fe9-ab65-ed17b52e88f4" }],
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "maintenance-v2" }]
+}
