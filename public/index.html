@@ -1993,15 +1993,9 @@
                     </td>
                     <td class="py-2.5 px-3 text-slate-200">${a.location}</td>
                     <td class="py-2.5 px-3 text-center whitespace-nowrap">
-                        <span class="px-2 py-0.5 rounded-md text-[11px] border ${statusCls[a.status] || statusCls['ปกติ']}">${a.status}</span>
-                    </td>
-                    <td class="py-2.5 px-3 text-center">
-                        <span class="px-2 py-0.5 rounded-full text-xs bg-slate-800 text-slate-200 border border-slate-700">${repairCount} ครั้ง</span>
-                    </td>
-                    <td class="py-2.5 px-3 text-center whitespace-nowrap">
-                        ${cloudRole === 'admin' ? `<button type="button" onclick="openTransferModal('${a.id}')" class="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-xs mr-1" title="ย้ายจุด">ย้ายจุด</button>
                         <button type="button" onclick="openHistoryModal('${a.id}')" class="px-2 py-1 rounded-lg bg-violet-500/15 hover:bg-violet-500/25 text-violet-300 text-xs mr-1" title="ดูประวัติ">ประวัติ</button>
-                        ${cloudRole === 'admin' ? `<button type="button" onclick="openAssetModal('${a.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 mr-1" title="แก้ไข"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                        ${cloudRole === 'admin' ? `<button type="button" onclick="openTransferModal('${a.id}')" class="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-xs mr-1" title="ย้ายจุด">ย้ายจุด</button>
+                        <button type="button" onclick="openAssetModal('${a.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 mr-1" title="แก้ไข"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
                         <button type="button" onclick="deleteAsset('${a.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-rose-400" title="ลบ"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
                     </td>
                 </tr>`;
