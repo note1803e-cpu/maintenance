@@ -12,6 +12,6 @@ jobs:
         with:
           node-version: '22'
       - name: Check Worker syntax
-        run: node --check worker.js
+        run: node --input-type=module --check < worker.js
       - name: Check frontend and integration contracts
         run: node test-contract.mjs
