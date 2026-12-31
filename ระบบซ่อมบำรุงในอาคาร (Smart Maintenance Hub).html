@@ -1,0 +1,2631 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบซ่อมบำรุงในอาคาร | Smart Maintenance Hub</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- SheetJS for Excel (.xlsx, .xls) / CSV Import & Template Download -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Google Font: Noto Sans Thai -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans Thai"', 'system-ui', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root {
+            --accent: #06b6d4;
+            --accent-hover: #0891b2;
+            --accent-soft: rgba(6, 182, 212, 0.14);
+            --accent-border: rgba(6, 182, 212, 0.35);
+            --accent-text: #22d3ee;
+            --bg-main: #020617;
+            --card-bg: rgba(15, 23, 42, 0.72);
+        }
+
+        [data-theme="emerald"] {
+            --accent: #10b981;
+            --accent-hover: #059669;
+            --accent-soft: rgba(16, 185, 129, 0.14);
+            --accent-border: rgba(16, 185, 129, 0.35);
+            --accent-text: #34d399;
+        }
+        [data-theme="violet"] {
+            --accent: #8b5cf6;
+            --accent-hover: #7c3aed;
+            --accent-soft: rgba(139, 92, 246, 0.14);
+            --accent-border: rgba(139, 92, 246, 0.35);
+            --accent-text: #a78bfa;
+        }
+        [data-theme="amber"] {
+            --accent: #f59e0b;
+            --accent-hover: #d97706;
+            --accent-soft: rgba(245, 158, 11, 0.14);
+            --accent-border: rgba(245, 158, 11, 0.35);
+            --accent-text: #fbbf24;
+        }
+        [data-theme="rose"] {
+            --accent: #f43f5e;
+            --accent-hover: #e11d48;
+            --accent-soft: rgba(244, 63, 94, 0.14);
+            --accent-border: rgba(244, 63, 94, 0.35);
+            --accent-text: #fb7185;
+        }
+
+        * { box-sizing: border-box; }
+        body {
+            background-color: var(--bg-main);
+            background-image:
+                radial-gradient(at 0% 0%, var(--accent-soft) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(30, 41, 59, 0.45) 0px, transparent 50%);
+            background-attachment: fixed;
+            color: #e2e8f0;
+            font-family: 'Noto Sans Thai', system-ui, sans-serif;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ========================================== */
+        /* CUSTOM BACKGROUND LAYER & AMBIENT ORBS     */
+        /* ========================================== */
+        #custom-bg-layer {
+            position: fixed;
+            inset: 0;
+            z-index: -3;
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            transition: filter 0.35s ease, background 0.4s ease;
+            pointer-events: none;
+        }
+        #custom-bg-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: -2;
+            background: rgba(2, 6, 23, 0.45);
+            transition: background-color 0.25s ease;
+            pointer-events: none;
+        }
+        #ambient-orbs-layer {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            overflow: hidden;
+            pointer-events: none;
+            transition: opacity 0.4s ease;
+        }
+        .ambient-orb {
+            position: absolute;
+            border-radius: 9999px;
+            filter: blur(80px);
+            opacity: 0.28;
+            animation: floatOrb 18s ease-in-out infinite alternate;
+        }
+        .orb-1 {
+            width: 38vw; height: 38vw; min-width: 260px; min-height: 260px;
+            top: -10%; left: -8%;
+            background: var(--accent);
+        }
+        .orb-2 {
+            width: 34vw; height: 34vw; min-width: 220px; min-height: 220px;
+            bottom: -12%; right: -6%;
+            background: #6366f1;
+            animation-delay: -6s;
+            animation-duration: 22s;
+        }
+        .orb-3 {
+            width: 24vw; height: 24vw; min-width: 180px; min-height: 180px;
+            top: 40%; left: 45%;
+            background: #0ea5e9;
+            opacity: 0.16;
+            animation-delay: -11s;
+            animation-duration: 26s;
+        }
+        @keyframes floatOrb {
+            0% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(5vw, 4vh) scale(1.12); }
+            100% { transform: translate(-4vw, -3vh) scale(0.95); }
+        }
+
+        /* ========================================== */
+        /* MOTION & MICRO-INTERACTIONS                */
+        /* ========================================== */
+        .ripple-host {
+            position: relative;
+            overflow: hidden;
+        }
+        .ripple-wave {
+            position: absolute;
+            border-radius: 9999px;
+            transform: scale(0);
+            background: rgba(255, 255, 255, 0.35);
+            box-shadow: 0 0 14px var(--accent-text);
+            animation: rippleExpand 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            pointer-events: none;
+            z-index: 2;
+        }
+        @keyframes rippleExpand {
+            to { transform: scale(3.2); opacity: 0; }
+        }
+
+        /* Spring Press & Hover Lift */
+        button, .nav-item, .btn-accent {
+            transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        body[data-motion="dynamic"] button:active,
+        body[data-motion="dynamic"] .nav-item:active {
+            transform: scale(0.94);
+        }
+        body[data-motion="smooth"] button:active,
+        body[data-motion="smooth"] .nav-item:active {
+            transform: scale(0.97);
+        }
+        body[data-motion="reduced"] .ambient-orb,
+        body[data-motion="reduced"] .ripple-wave {
+            display: none !important;
+        }
+        body[data-motion="reduced"] * {
+            animation-duration: 0.01ms !important;
+            transition-duration: 0.01ms !important;
+        }
+
+        /* Toast Progress Bar */
+        .toast-item {
+            position: relative;
+            overflow: hidden;
+            animation: toastSlideIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .toast-progress {
+            position: absolute;
+            left: 0; bottom: 0;
+            height: 3px;
+            width: 100%;
+            background: var(--accent-text);
+            transform-origin: left;
+            animation: toastBar 3.2s linear forwards;
+        }
+        @keyframes toastSlideIn {
+            from { opacity: 0; transform: translateX(40px) scale(0.94); }
+            to { opacity: 1; transform: translateX(0) scale(1); }
+        }
+        @keyframes toastBar {
+            from { transform: scaleX(1); }
+            to { transform: scaleX(0); }
+        }
+
+        .text-accent { color: var(--accent-text); }
+        .bg-accent-soft { background-color: var(--accent-soft); }
+        .border-accent { border-color: var(--accent); }
+        .border-accent-soft { border-color: var(--accent-border); }
+
+        .btn-accent {
+            background-color: var(--accent);
+            color: #020617;
+            font-weight: 600;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 14px -2px var(--accent-soft);
+        }
+        .btn-accent:hover {
+            background-color: var(--accent-hover);
+            color: #ffffff;
+            transform: translateY(-1px);
+        }
+
+        /* Active Nav Item */
+        .nav-item {
+            transition: all 0.2s ease;
+            color: #94a3b8;
+        }
+        .nav-item:hover {
+            color: #f8fafc;
+            background: rgba(51, 65, 85, 0.45);
+        }
+        .nav-item.active {
+            background: var(--accent-soft);
+            color: var(--accent-text);
+            border: 1px solid var(--accent-border);
+        }
+
+        /* Spreadsheet / Data Table */
+        .data-table-wrapper {
+            overflow-x: auto;
+            overflow-y: auto;
+            max-height: 62vh;
+        }
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 920px;
+        }
+        .data-table thead th {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            background: #0f172a;
+            border-bottom: 1px solid #334155;
+            border-right: 1px solid rgba(51, 65, 85, 0.45);
+            white-space: nowrap;
+        }
+        .data-table tbody td {
+            border-bottom: 1px solid rgba(51, 65, 85, 0.55);
+            border-right: 1px solid rgba(51, 65, 85, 0.35);
+            vertical-align: middle;
+        }
+        .data-table thead th:last-child,
+        .data-table tbody td:last-child {
+            border-right: none;
+        }
+        .data-table tbody tr {
+            transition: background-color 0.15s ease;
+        }
+        .data-table tbody tr:hover {
+            background-color: rgba(30, 41, 59, 0.65);
+        }
+
+        /* Views & Animations */
+        .view-section {
+            display: none;
+            animation: fadeIn 0.28s ease-out;
+        }
+        .view-section.active {
+            display: block;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes scaleIn {
+            from { opacity: 0; transform: scale(0.96); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .animate-scale-in {
+            animation: scaleIn 0.22s ease-out;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 7px; height: 7px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 99px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
+</head>
+<body class="antialiased" data-motion="dynamic">
+
+    <!-- Background Layers -->
+    <div id="custom-bg-layer"></div>
+    <div id="custom-bg-overlay"></div>
+    <div id="ambient-orbs-layer">
+        <div class="ambient-orb orb-1"></div>
+        <div class="ambient-orb orb-2"></div>
+        <div class="ambient-orb orb-3"></div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed top-4 right-4 z-[90] flex flex-col gap-2 max-w-xs sm:max-w-sm pointer-events-none"></div>
+
+    <!-- Mobile Backdrop -->
+    <div id="sidebar-backdrop" onclick="toggleMobileSidebar()" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-30 hidden lg:hidden"></div>
+
+    <div class="flex min-h-screen">
+        <!-- Sidebar -->
+        <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 glass border-r border-slate-800/80 flex flex-col transition-transform duration-300 -translate-x-full lg:translate-x-0">
+            <!-- Brand Header -->
+            <div class="p-5 border-b border-slate-800/80 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div id="sidebar-logo-container" class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 overflow-hidden shadow-lg border border-white/10" style="background-color: #06b6d4;">
+                        <span class="text-xl">🏢</span>
+                    </div>
+                    <div class="min-w-0">
+                        <h1 id="sidebar-app-name" class="font-bold text-sm text-white truncate">Smart Maintenance Hub</h1>
+                        <p id="sidebar-app-subtitle" class="text-[11px] text-slate-400 truncate">ระบบซ่อมบำรุงในอาคาร</p>
+                    </div>
+                </div>
+                <button type="button" onclick="toggleMobileSidebar()" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Navigation Menu -->
+            <nav class="flex-1 p-3 space-y-1.5 overflow-y-auto">
+                <button type="button" data-target="dashboard" class="nav-item active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium">
+                    <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
+                    <span id="nav-label-dashboard" class="truncate">ภาพรวมระบบ</span>
+                </button>
+                <button type="button" data-target="schedule" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium">
+                    <i data-lucide="table-2" class="w-4 h-4 shrink-0"></i>
+                    <span id="nav-label-schedule" class="truncate">ตารางซ่อมบำรุง</span>
+                </button>
+                <button type="button" data-target="assets" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium">
+                    <i data-lucide="boxes" class="w-4 h-4 shrink-0"></i>
+                    <span id="nav-label-assets" class="truncate">ทะเบียนทรัพย์สิน</span>
+                </button>
+                <button type="button" data-target="plans" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium">
+                    <i data-lucide="clipboard-check" class="w-4 h-4 shrink-0"></i>
+                    <span id="nav-label-plans" class="truncate">แผนการซ่อม & PM</span>
+                </button>
+                <button type="button" data-target="request" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium">
+                    <i data-lucide="calendar-plus" class="w-4 h-4 shrink-0"></i>
+                    <span id="nav-label-request" class="truncate">แจ้งซ่อมล่วงหน้า</span>
+                </button>
+                <div class="pt-3 mt-3 border-t border-slate-800/80">
+                    <button type="button" data-target="settings" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium">
+                        <i data-lucide="settings" class="w-4 h-4 shrink-0"></i>
+                        <span id="nav-label-settings" class="truncate">ตั้งค่าระบบอิสระ</span>
+                    </button>
+                </div>
+            </nav>
+
+            <!-- Sidebar Footer -->
+            <div class="p-4 border-t border-slate-800/80 text-[11px] text-slate-400">
+                <div class="flex items-center justify-between">
+                    <span>สถานะข้อมูล</span>
+                    <span class="flex items-center gap-1.5 text-emerald-400">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        บันทึกอัตโนมัติ
+                    </span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <div class="flex-1 flex flex-col min-w-0">
+            <!-- Topbar -->
+            <header class="sticky top-0 z-20 glass border-b border-slate-800/80 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <button type="button" onclick="toggleMobileSidebar()" class="lg:hidden p-2 rounded-xl bg-slate-800/80 text-slate-200 hover:bg-slate-700">
+                        <i data-lucide="menu" class="w-5 h-5"></i>
+                    </button>
+                    <div class="min-w-0">
+                        <h2 id="page-title" class="font-bold text-base sm:text-lg text-white truncate">ภาพรวมระบบ</h2>
+                        <p id="page-subtitle" class="text-xs text-slate-400 truncate">สรุปสถานะงานซ่อมบำรุง ทรัพย์สิน และแผน PM ประจำอาคาร</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="openBackgroundStudioShortcut()" title="ปรับแต่งพื้นหลัง & Motion" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700/70 text-slate-200 hover:text-accent transition flex items-center gap-1.5 text-xs">
+                        <i data-lucide="sparkles" class="w-4 h-4"></i>
+                        <span class="hidden md:inline">พื้นหลัง & Motion</span>
+                    </button>
+                    <button type="button" onclick="switchView('request')" class="btn-accent px-3.5 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-1.5">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">แจ้งซ่อมล่วงหน้า</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Content Views -->
+            <main class="flex-1 p-4 sm:p-6 space-y-6 max-w-[1600px] w-full mx-auto">
+
+                <!-- 1. VIEW: DASHBOARD -->
+                <section id="view-dashboard" class="view-section active space-y-5">
+                    <!-- KPI Cards -->
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                        <div class="glass rounded-2xl p-4 sm:p-5 hover:border-slate-600 transition">
+                            <div class="flex items-center justify-between text-slate-400 text-xs sm:text-sm mb-2">
+                                <span>งานซ่อมทั้งหมด</span>
+                                <span class="w-8 h-8 rounded-xl bg-accent-soft text-accent flex items-center justify-center"><i data-lucide="wrench" class="w-4 h-4"></i></span>
+                            </div>
+                            <div id="kpi-total-tickets" class="text-2xl sm:text-3xl font-bold text-white">0</div>
+                            <p class="text-[11px] text-slate-400 mt-1">รายการทั้งหมดในระบบ</p>
+                        </div>
+                        <div class="glass rounded-2xl p-4 sm:p-5 hover:border-slate-600 transition">
+                            <div class="flex items-center justify-between text-slate-400 text-xs sm:text-sm mb-2">
+                                <span>รอดำเนินการ / กำลังซ่อม</span>
+                                <span class="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center"><i data-lucide="clock" class="w-4 h-4"></i></span>
+                            </div>
+                            <div id="kpi-pending-tickets" class="text-2xl sm:text-3xl font-bold text-amber-300">0</div>
+                            <p class="text-[11px] text-slate-400 mt-1">งานที่ยังไม่ปิด</p>
+                        </div>
+                        <div class="glass rounded-2xl p-4 sm:p-5 hover:border-slate-600 transition">
+                            <div class="flex items-center justify-between text-slate-400 text-xs sm:text-sm mb-2">
+                                <span>ซ่อมเสร็จแล้ว</span>
+                                <span class="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center"><i data-lucide="check-circle-2" class="w-4 h-4"></i></span>
+                            </div>
+                            <div id="kpi-completed-tickets" class="text-2xl sm:text-3xl font-bold text-emerald-300">0</div>
+                            <p class="text-[11px] text-slate-400 mt-1">ปิดงานเรียบร้อย</p>
+                        </div>
+                        <div class="glass rounded-2xl p-4 sm:p-5 hover:border-slate-600 transition cursor-pointer" onclick="switchView('assets')">
+                            <div class="flex items-center justify-between text-slate-400 text-xs sm:text-sm mb-2">
+                                <span>ทรัพย์สินในอาคาร</span>
+                                <span class="w-8 h-8 rounded-xl bg-violet-500/15 text-violet-400 flex items-center justify-center"><i data-lucide="boxes" class="w-4 h-4"></i></span>
+                            </div>
+                            <div id="kpi-total-assets" class="text-2xl sm:text-3xl font-bold text-violet-300">0</div>
+                            <p class="text-[11px] text-slate-400 mt-1">คลิกเพื่อดูทะเบียนทั้งหมด</p>
+                        </div>
+                    </div>
+
+                    <!-- PM Progress & Urgent List -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                        <div class="glass rounded-2xl p-5 space-y-4">
+                            <div class="flex items-center justify-between">
+                                <h3 class="font-semibold text-white flex items-center gap-2">
+                                    <i data-lucide="shield-check" class="w-4 h-4 text-accent"></i> ความคืบหน้าแผน PM
+                                </h3>
+                                <span id="kpi-pm-percent" class="text-sm font-bold text-accent">0%</span>
+                            </div>
+                            <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden">
+                                <div id="kpi-pm-bar" class="h-full rounded-full transition-all duration-500" style="width: 0%; background-color: var(--accent);"></div>
+                            </div>
+                            <p id="kpi-pm-summary" class="text-xs text-slate-400">ดำเนินการแล้ว 0 จาก 0 แผน</p>
+                            <div class="pt-3 border-t border-slate-800/80 grid grid-cols-2 gap-2">
+                                <button type="button" onclick="switchView('plans')" class="px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-xs text-slate-200 transition">ดูแผน PM</button>
+                                <button type="button" onclick="switchView('assets')" class="px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-xs text-slate-200 transition">จัดการทรัพย์สิน</button>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-2 glass rounded-2xl p-5 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <h3 class="font-semibold text-white flex items-center gap-2">
+                                    <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-400"></i> รายการงานเร่งด่วน / รอดำเนินการล่าสุด
+                                </h3>
+                                <button type="button" onclick="switchView('schedule')" class="text-xs text-accent hover:underline">ดูตารางทั้งหมด →</button>
+                            </div>
+                            <div id="dashboard-urgent-list" class="space-y-2.5"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. VIEW: MAINTENANCE TABLE -->
+                <section id="view-schedule" class="view-section space-y-4">
+                    <div class="glass rounded-2xl p-4 flex flex-col gap-3">
+                        <div class="flex flex-col xl:flex-row gap-3 items-stretch xl:items-center justify-between">
+                            <div class="relative flex-1 max-w-md">
+                                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                <input type="text" id="ticket-search" oninput="renderTickets()" placeholder="ค้นหารหัสงาน, เรื่อง, สถานที่, ผู้รับผิดชอบ..."
+                                    class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/70 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-accent transition">
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" onclick="exportTicketsCSV()" class="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
+                                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Export CSV
+                                </button>
+                                <button type="button" onclick="openTicketModal()" class="btn-accent px-4 py-2.5 rounded-xl text-xs sm:text-sm flex items-center gap-1.5">
+                                    <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มงานซ่อม
+                                </button>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80">
+                            <select id="ticket-filter-category" onchange="renderTickets()" class="px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-700/70 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-accent cursor-pointer"></select>
+                            <select id="ticket-filter-status" onchange="renderTickets()" class="px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-700/70 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-accent cursor-pointer">
+                                <option value="all">สถานะ: ทั้งหมด</option>
+                                <option value="รอดำเนินการ">รอดำเนินการ</option>
+                                <option value="กำลังดำเนินการ">กำลังดำเนินการ</option>
+                                <option value="เสร็จสิ้น">เสร็จสิ้น</option>
+                            </select>
+                            <select id="ticket-filter-priority" onchange="renderTickets()" class="px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-700/70 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-accent cursor-pointer">
+                                <option value="all">ความสำคัญ: ทั้งหมด</option>
+                                <option value="ด่วนมาก">ด่วนมาก</option>
+                                <option value="สูง">สูง</option>
+                                <option value="ปานกลาง">ปานกลาง</option>
+                                <option value="ทั่วไป">ทั่วไป</option>
+                            </select>
+                            <button type="button" onclick="resetTicketFilters()" class="px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-xs font-medium transition flex items-center gap-1.5 ml-auto">
+                                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> ล้างตัวกรอง
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="glass rounded-2xl overflow-hidden border border-slate-700/60 shadow-xl">
+                        <div class="data-table-wrapper">
+                            <table class="data-table text-left text-xs sm:text-sm">
+                                <thead>
+                                    <tr class="text-slate-300 text-xs uppercase tracking-wider">
+                                        <th class="py-3 px-3 cursor-pointer hover:text-white" onclick="sortTickets('id')">รหัส ↕</th>
+                                        <th class="py-3 px-3 cursor-pointer hover:text-white" onclick="sortTickets('title')">เรื่อง / อาการที่แจ้ง ↕</th>
+                                        <th class="py-3 px-3 cursor-pointer hover:text-white" onclick="sortTickets('category')">หมวดหมู่ ↕</th>
+                                        <th class="py-3 px-3 cursor-pointer hover:text-white" onclick="sortTickets('location')">สถานที่ ↕</th>
+                                        <th class="py-3 px-3 text-center cursor-pointer hover:text-white" onclick="sortTickets('priority')">ความสำคัญ ↕</th>
+                                        <th class="py-3 px-3 cursor-pointer hover:text-white" onclick="sortTickets('assignee')">ผู้รับผิดชอบ ↕</th>
+                                        <th class="py-3 px-3 cursor-pointer hover:text-white" onclick="sortTickets('date')">วันที่นัดหมาย ↕</th>
+                                        <th class="py-3 px-3 text-center">สถานะ</th>
+                                        <th class="py-3 px-3 text-center">จัดการ</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tickets-table-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 3. VIEW: ASSET REGISTRY -->
+                <section id="view-assets" class="view-section space-y-4">
+                    <div class="glass rounded-2xl p-4 flex flex-col gap-3">
+                        <div class="flex flex-col xl:flex-row gap-3 items-stretch xl:items-center justify-between">
+                            <div class="relative flex-1 max-w-md">
+                                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                <input type="text" id="asset-search" oninput="renderAssets()" placeholder="ค้นหารหัสทรัพย์สิน, ชื่อ, รุ่น, ซีเรียล, สถานที่..."
+                                    class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/70 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-accent transition">
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" onclick="downloadAssetTemplate()" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/70 text-slate-200 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
+                                    <i data-lucide="download" class="w-4 h-4 text-sky-400"></i> ดาวน์โหลดไฟล์ตัวอย่าง
+                                </button>
+                                <button type="button" onclick="openAssetImportModal()" class="px-3.5 py-2.5 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/35 text-violet-300 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
+                                    <i data-lucide="upload" class="w-4 h-4"></i> นำเข้า Excel / CSV
+                                </button>
+                                <button type="button" onclick="exportAssetsCSV()" class="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
+                                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Export CSV
+                                </button>
+                                <button type="button" onclick="openAssetModal()" class="btn-accent px-4 py-2.5 rounded-xl text-xs sm:text-sm flex items-center gap-1.5">
+                                    <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มทรัพย์สินใหม่
+                                </button>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80">
+                            <div class="flex items-center gap-1.5">
+                                <label for="asset-filter-category" class="text-xs text-slate-400 whitespace-nowrap flex items-center gap-1">
+                                    <i data-lucide="filter" class="w-3.5 h-3.5 text-accent"></i> ประเภท/หมวดหมู่:
+                                </label>
+                                <select id="asset-filter-category" onchange="renderAssets()" class="px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-700/70 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-accent cursor-pointer"></select>
+                            </div>
+                            <select id="asset-filter-location" onchange="renderAssets()" class="px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-700/70 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-accent cursor-pointer"></select>
+                            <select id="asset-filter-status" onchange="renderAssets()" class="px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-700/70 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-accent cursor-pointer">
+                                <option value="all">สถานะ: ทั้งหมด</option>
+                                <option value="ปกติ">ปกติ</option>
+                                <option value="กำลังซ่อม">กำลังซ่อม</option>
+                                <option value="ปลดระวาง">ปลดระวาง</option>
+                            </select>
+                            <button type="button" onclick="resetAssetFilters()" class="px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-xs font-medium transition flex items-center gap-1.5 ml-auto">
+                                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> ล้างตัวกรอง
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="glass rounded-2xl overflow-hidden border border-slate-700/60 shadow-xl">
+                        <div class="data-table-wrapper">
+                            <table class="data-table text-left text-xs sm:text-sm">
+                                <thead>
+                                    <tr class="text-slate-300 text-xs uppercase tracking-wider">
+                                        <th class="py-3 px-3">รหัสทรัพย์สิน</th>
+                                        <th class="py-3 px-3">ชื่อทรัพย์สิน</th>
+                                        <th class="py-3 px-3">รุ่น / Model</th>
+                                        <th class="py-3 px-3">ซีเรียล (S/N)</th>
+                                        <th class="py-3 px-3">ประเภท / หมวดหมู่</th>
+                                        <th class="py-3 px-3">สถานที่ติดตั้งปัจจุบัน</th>
+                                        <th class="py-3 px-3 text-center">สถานะ</th>
+                                        <th class="py-3 px-3 text-center">ประวัติซ่อม</th>
+                                        <th class="py-3 px-3 text-center">จัดการ</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="assets-table-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 4. VIEW: REPAIR PLANS & PM -->
+                <section id="view-plans" class="view-section space-y-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="inline-flex p-1 rounded-xl bg-slate-900/90 border border-slate-700/70">
+                            <button type="button" id="subtab-btn-repair" onclick="switchPlanSubtab('repair')" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition bg-accent-soft text-accent">แผนการซ่อม (กำลังทำ)</button>
+                            <button type="button" id="subtab-btn-pm" onclick="switchPlanSubtab('pm')" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition text-slate-400 hover:text-white">แผนบำรุงรักษาเชิงป้องกัน (PM)</button>
+                        </div>
+                        <button type="button" onclick="openPMModal()" class="btn-accent px-4 py-2 rounded-xl text-xs sm:text-sm flex items-center gap-1.5">
+                            <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มแผน PM ใหม่
+                        </button>
+                    </div>
+
+                    <div id="plan-subtab-repair" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+                    <div id="plan-subtab-pm" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                </section>
+
+                <!-- 5. VIEW: ADVANCE REQUEST FORM -->
+                <section id="view-request" class="view-section">
+                    <div class="glass rounded-3xl p-5 sm:p-7 max-w-3xl mx-auto border border-slate-700/60">
+                        <div class="mb-5 pb-4 border-b border-slate-800/80">
+                            <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                                <i data-lucide="calendar-plus" class="w-5 h-5 text-accent"></i> แจ้งซ่อมล่วงหน้า / จองคิวซ่อมบำรุง
+                            </h3>
+                            <p class="text-xs text-slate-400 mt-1">สามารถเลือกทรัพย์สินจากทะเบียนเพื่อให้ระบบเติมหมวดหมู่และสถานที่ให้อัตโนมัติ</p>
+                        </div>
+                        <form id="advance-request-form" onsubmit="handleAdvanceRequest(event)" class="space-y-4">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-300 mb-1.5">เลือกทรัพย์สินในอาคาร (ไม่บังคับ)</label>
+                                <select id="req-asset" onchange="onRequestAssetChange()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm text-white focus:outline-none focus:border-accent"></select>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div class="sm:col-span-2">
+                                    <label class="block text-xs font-medium text-slate-300 mb-1.5">หัวข้อ / อาการที่แจ้งซ่อม *</label>
+                                    <input type="text" id="req-title" required placeholder="เช่น แอร์มีน้ำหยด, หลอดไฟกระพริบ, ก๊อกน้ำซึม" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm text-white focus:outline-none focus:border-accent">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-300 mb-1.5">หมวดหมู่งาน *</label>
+                                    <select id="req-category" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm text-white focus:outline-none focus:border-accent"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-300 mb-1.5">สถานที่ / พื้นที่ *</label>
+                                    <select id="req-location" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm text-white focus:outline-none focus:border-accent"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-300 mb-1.5">ระดับความสำคัญ</label>
+                                    <select id="req-priority" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm text-white focus:outline-none focus:border-accent">
+                                        <option value="ทั่วไป">ทั่วไป</option>
+                                        <option value="ปานกลาง" selected>ปานกลาง</option>
+                                        <option value="สูง">สูง</option>
+                                        <option value="ด่วนมาก">ด่วนมาก</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-300 mb-1.5">วันที่นัดหมายเข้าซ่อม *</label>
+                                    <input type="date" id="req-date" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm text-white focus:outline-none focus:border-accent">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-300 mb-1.5">มอบหมายช่าง / ทีม</label>
+                                    <select id="req-assignee" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm text-white focus:outline-none focus:border-accent"></select>
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <label class="block text-xs font-medium text-slate-300 mb-1.5">รายละเอียดเพิ่มเติม / หมายเหตุ</label>
+                                    <textarea id="req-note" rows="3" placeholder="ระบุรายละเอียดเพิ่มเติมหรือเบอร์ติดต่อหน้างาน..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm text-white focus:outline-none focus:border-accent"></textarea>
+                                </div>
+                            </div>
+                            <div class="pt-3 flex justify-end gap-2.5">
+                                <button type="reset" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm">ล้างฟอร์ม</button>
+                                <button type="submit" class="btn-accent px-6 py-2.5 rounded-xl text-sm flex items-center gap-1.5">
+                                    <i data-lucide="send" class="w-4 h-4"></i> ส่งแจ้งซ่อมล่วงหน้า
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </section>
+
+                <!-- 6. VIEW: SETTINGS HUB -->
+                <section id="view-settings" class="view-section space-y-5">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                        <!-- Brand & Theme -->
+                        <div class="glass rounded-2xl p-5 space-y-4">
+                            <h3 class="font-bold text-white flex items-center gap-2 border-b border-slate-800 pb-3">
+                                <i data-lucide="palette" class="w-5 h-5 text-accent"></i> ข้อมูลระบบ ธีมสี & ชื่อเมนู
+                            </h3>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs text-slate-400 mb-1">ชื่อระบบ</label>
+                                    <input type="text" id="set-app-name" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-accent">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-slate-400 mb-1">คำโปรย / คำอธิบาย</label>
+                                    <input type="text" id="set-app-subtitle" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-accent">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-400 mb-2">สีธีมหลัก (Accent Color)</label>
+                                <div class="flex flex-wrap gap-2">
+                                    <button type="button" onclick="applyTheme('cyan')" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">Cyan</button>
+                                    <button type="button" onclick="applyTheme('emerald')" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Emerald</button>
+                                    <button type="button" onclick="applyTheme('violet')" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-violet-500/20 text-violet-300 border border-violet-500/40">Violet</button>
+                                    <button type="button" onclick="applyTheme('amber')" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-500/40">Amber</button>
+                                    <button type="button" onclick="applyTheme('rose')" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-rose-500/20 text-rose-300 border border-rose-500/40">Rose</button>
+                                </div>
+                            </div>
+                            <div class="pt-2 border-t border-slate-800 space-y-2">
+                                <label class="block text-xs text-slate-400">แก้ไขชื่อเมนูด้านซ้ายได้อย่างอิสระ</label>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <input type="text" id="set-menu-dashboard" placeholder="ภาพรวมระบบ" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
+                                    <input type="text" id="set-menu-schedule" placeholder="ตารางซ่อมบำรุง" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
+                                    <input type="text" id="set-menu-assets" placeholder="ทะเบียนทรัพย์สิน" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
+                                    <input type="text" id="set-menu-plans" placeholder="แผนการซ่อม & PM" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
+                                    <input type="text" id="set-menu-request" placeholder="แจ้งซ่อมล่วงหน้า" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
+                                    <input type="text" id="set-menu-settings" placeholder="ตั้งค่าระบบอิสระ" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
+                                </div>
+                            </div>
+                            <button type="button" onclick="saveBrandSettings()" class="btn-accent px-4 py-2 rounded-xl text-xs sm:text-sm">บันทึกชื่อระบบ & เมนู</button>
+                        </div>
+
+                        <!-- Custom Logo 3 Modes -->
+                        <div class="glass rounded-2xl p-5 space-y-4">
+                            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                                <h3 class="font-bold text-white flex items-center gap-2">
+                                    <i data-lucide="image" class="w-5 h-5 text-accent"></i> ตั้งค่าโลโก้อิสระ (3 โหมด)
+                                </h3>
+                                <button type="button" onclick="resetLogo()" class="text-xs text-slate-400 hover:text-rose-400">รีเซ็ตโลโก้</button>
+                            </div>
+                            <div class="flex items-center gap-4 bg-slate-900/60 p-3 rounded-xl border border-slate-800">
+                                <div id="logo-preview-box" class="w-14 h-14 rounded-2xl flex items-center justify-center overflow-hidden border border-white/10 shrink-0" style="background-color: #06b6d4;">
+                                    <span class="text-2xl">🏢</span>
+                                </div>
+                                <div class="text-xs text-slate-400">ตัวอย่างโลโก้ที่จะแสดงบนแถบเมนูด้านซ้าย</div>
+                            </div>
+                            <div class="flex gap-2 text-xs">
+                                <button type="button" onclick="setLogoMode('emoji')" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium">1. อิโมจิ + สี</button>
+                                <button type="button" onclick="setLogoMode('upload')" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium">2. อัปโหลดไฟล์</button>
+                                <button type="button" onclick="setLogoMode('url')" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium">3. ลิงก์ URL</button>
+                            </div>
+                            <div id="logo-panel-emoji" class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs text-slate-400 mb-1">ไอคอน / อิโมจิ</label>
+                                    <input type="text" id="logo-emoji-input" value="🏢" oninput="updateLogoEmoji()" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-slate-400 mb-1">สีพื้นหลัง</label>
+                                    <input type="color" id="logo-bg-input" value="#06b6d4" oninput="updateLogoEmoji()" class="w-full h-10 rounded-xl bg-slate-900 border border-slate-700 cursor-pointer">
+                                </div>
+                            </div>
+                            <div id="logo-panel-upload" class="hidden">
+                                <input type="file" id="logo-file-input" accept="image/*" onchange="handleLogoUpload(event)" class="w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-slate-800 file:text-white hover:file:bg-slate-700 cursor-pointer">
+                            </div>
+                            <div id="logo-panel-url" class="hidden flex gap-2">
+                                <input type="url" id="logo-url-input" placeholder="https://example.com/logo.png" class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+                                <button type="button" onclick="applyLogoUrl()" class="btn-accent px-4 py-2 rounded-xl text-xs">ใช้รูปนี้</button>
+                            </div>
+                        </div>
+
+                        <!-- Categories -->
+                        <div class="glass rounded-2xl p-5 space-y-3">
+                            <h3 class="font-bold text-white flex items-center gap-2">
+                                <i data-lucide="tags" class="w-4 h-4 text-accent"></i> หมวดหมู่งานซ่อม / ประเภททรัพย์สิน
+                            </h3>
+                            <div class="flex gap-2">
+                                <input type="text" id="new-category-name" placeholder="เพิ่มหมวดหมู่ใหม่..." class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+                                <input type="color" id="new-category-color" value="#38bdf8" class="w-10 h-9 rounded-xl bg-slate-900 border border-slate-700 cursor-pointer">
+                                <button type="button" onclick="addCategory()" class="btn-accent px-3.5 py-2 rounded-xl text-xs">เพิ่ม</button>
+                            </div>
+                            <div id="settings-categories-list" class="flex flex-wrap gap-2 pt-1"></div>
+                        </div>
+
+                        <!-- Locations & Technicians -->
+                        <div class="glass rounded-2xl p-5 space-y-4">
+                            <div class="space-y-2">
+                                <h3 class="font-bold text-white flex items-center gap-2">
+                                    <i data-lucide="map-pin" class="w-4 h-4 text-accent"></i> อาคาร / สถานที่
+                                </h3>
+                                <div class="flex gap-2">
+                                    <input type="text" id="new-location-name" placeholder="เพิ่มสถานที่ใหม่..." class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+                                    <button type="button" onclick="addLocation()" class="btn-accent px-3.5 py-2 rounded-xl text-xs">เพิ่ม</button>
+                                </div>
+                                <div id="settings-locations-list" class="flex flex-wrap gap-2 pt-1"></div>
+                            </div>
+                            <div class="space-y-2 pt-3 border-t border-slate-800">
+                                <h3 class="font-bold text-white flex items-center gap-2">
+                                    <i data-lucide="users" class="w-4 h-4 text-accent"></i> รายชื่อช่าง / ผู้รับผิดชอบ
+                                </h3>
+                                <div class="flex gap-2">
+                                    <input type="text" id="new-tech-name" placeholder="เพิ่มชื่อช่างหรือทีม..." class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+                                    <button type="button" onclick="addTechnician()" class="btn-accent px-3.5 py-2 rounded-xl text-xs">เพิ่ม</button>
+                                </div>
+                                <div id="settings-techs-list" class="flex flex-wrap gap-2 pt-1"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Custom Background Studio & Motion Settings -->
+                    <div id="settings-bg-studio" class="glass rounded-2xl p-5 space-y-5 border border-slate-700/60">
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                            <div>
+                                <h3 class="font-bold text-white flex items-center gap-2">
+                                    <i data-lucide="sparkles" class="w-5 h-5 text-accent"></i> สตูดิโอปรับแต่งพื้นหลัง & Motion (Background Studio)
+                                </h3>
+                                <p class="text-xs text-slate-400 mt-0.5">เลือกโทนพื้นหลัง ไล่สีเอง อัปโหลดรูปภาพ ปรับความมืด/เบลอ และระดับการเคลื่อนไหว</p>
+                            </div>
+                            <button type="button" onclick="resetBackgroundSettings()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 hover:text-white flex items-center gap-1">
+                                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> รีเซ็ตพื้นหลัง
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                            <!-- Left: Presets & Modes -->
+                            <div class="space-y-4">
+                                <div>
+                                    <label class="block text-xs text-slate-400 mb-2">1. โทนพื้นหลังสำเร็จรูป (Presets)</label>
+                                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                                        <button type="button" onclick="selectBgPreset('slate')" class="p-2.5 rounded-xl border border-slate-700 text-white font-medium text-left hover:border-accent" style="background: linear-gradient(135deg, #020617, #0f172a);">Dark Slate</button>
+                                        <button type="button" onclick="selectBgPreset('aurora')" class="p-2.5 rounded-xl border border-slate-700 text-white font-medium text-left hover:border-accent" style="background: linear-gradient(135deg, #0b1026, #1e1b4b, #0f766e);">Midnight Aurora</button>
+                                        <button type="button" onclick="selectBgPreset('cyber')" class="p-2.5 rounded-xl border border-slate-700 text-white font-medium text-left hover:border-accent" style="background: linear-gradient(135deg, #020617, #172554, #083344);">Cyber Navy</button>
+                                        <button type="button" onclick="selectBgPreset('emerald')" class="p-2.5 rounded-xl border border-slate-700 text-white font-medium text-left hover:border-accent" style="background: linear-gradient(135deg, #022c22, #064e3b, #0f172a);">Emerald Night</button>
+                                        <button type="button" onclick="selectBgPreset('sunset')" class="p-2.5 rounded-xl border border-slate-700 text-white font-medium text-left hover:border-accent" style="background: linear-gradient(135deg, #1f1126, #4c1d3d, #7c2d12);">Sunset Obsidian</button>
+                                        <button type="button" onclick="selectBgPreset('charcoal')" class="p-2.5 rounded-xl border border-slate-700 text-white font-medium text-left hover:border-accent" style="background: linear-gradient(135deg, #18181b, #27272a, #09090b);">Warm Charcoal</button>
+                                    </div>
+                                </div>
+
+                                <div class="space-y-2 pt-2 border-t border-slate-800/80">
+                                    <label class="block text-xs text-slate-400">2. ไล่สีเอง (Custom Gradient)</label>
+                                    <div class="flex flex-wrap items-center gap-3">
+                                        <input type="color" id="bg-grad-c1" value="#0f172a" oninput="applyCustomGradient()" class="w-10 h-9 rounded-lg bg-slate-900 border border-slate-700 cursor-pointer">
+                                        <input type="color" id="bg-grad-c2" value="#1e1b4b" oninput="applyCustomGradient()" class="w-10 h-9 rounded-lg bg-slate-900 border border-slate-700 cursor-pointer">
+                                        <div class="flex-1 min-w-[120px]">
+                                            <span class="text-[11px] text-slate-400">องศา: <b id="bg-grad-angle-val" class="text-accent">135°</b></span>
+                                            <input type="range" id="bg-grad-angle" min="0" max="360" value="135" oninput="applyCustomGradient()" class="w-full accent-cyan-400">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="space-y-2 pt-2 border-t border-slate-800/80">
+                                    <label class="block text-xs text-slate-400">3. อัปโหลดรูปพื้นหลัง หรือวาง URL</label>
+                                    <input type="file" accept="image/*" onchange="handleBgImageUpload(event)" class="w-full text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-white hover:file:bg-slate-700 cursor-pointer">
+                                    <div class="flex gap-2">
+                                        <input type="url" id="bg-url-input" placeholder="https://example.com/background.jpg" class="flex-1 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+                                        <button type="button" onclick="applyBgImageUrl()" class="btn-accent px-3.5 py-1.5 rounded-xl text-xs">ใช้รูป URL</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Right: Sliders, Orbs, Motion Intensity -->
+                            <div class="space-y-4 bg-slate-900/50 rounded-2xl p-4 border border-slate-800">
+                                <div>
+                                    <div class="flex justify-between text-xs mb-1">
+                                        <span class="text-slate-300">ความมืดทับพื้นหลัง (Overlay Dim)</span>
+                                        <span id="bg-dim-val" class="text-accent font-bold">45%</span>
+                                    </div>
+                                    <input type="range" id="bg-dim-slider" min="0" max="90" value="45" oninput="updateBgEffects()" class="w-full accent-cyan-400">
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-xs mb-1">
+                                        <span class="text-slate-300">ความเบลอพื้นหลัง (Background Blur)</span>
+                                        <span id="bg-blur-val" class="text-accent font-bold">0px</span>
+                                    </div>
+                                    <input type="range" id="bg-blur-slider" min="0" max="20" value="0" oninput="updateBgEffects()" class="w-full accent-cyan-400">
+                                </div>
+
+                                <label class="flex items-center justify-between p-3 rounded-xl bg-slate-900 border border-slate-800 cursor-pointer">
+                                    <span class="text-xs text-slate-200 font-medium">เปิดเอฟเฟกต์แสงเคลื่อนไหวด้านหลัง (Animated Ambient Orbs)</span>
+                                    <input type="checkbox" id="bg-orbs-toggle" checked onchange="updateBgEffects()" class="w-4 h-4 accent-cyan-400">
+                                </label>
+
+                                <div class="pt-2 border-t border-slate-800">
+                                    <label class="block text-xs text-slate-300 font-medium mb-2">ระดับความเคลื่อนไหว (Motion Intensity)</label>
+                                    <div class="grid grid-cols-3 gap-2 text-xs">
+                                        <button type="button" onclick="setMotionIntensity('dynamic')" id="motion-btn-dynamic" class="py-2 rounded-xl border border-accent bg-accent-soft text-accent font-medium">Dynamic (จัดเต็ม)</button>
+                                        <button type="button" onclick="setMotionIntensity('smooth')" id="motion-btn-smooth" class="py-2 rounded-xl border border-slate-700 bg-slate-800 text-slate-300">Smooth (นุ่มนวล)</button>
+                                        <button type="button" onclick="setMotionIntensity('reduced')" id="motion-btn-reduced" class="py-2 rounded-xl border border-slate-700 bg-slate-800 text-slate-300">Reduced (ลดลง)</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Backup & Restore -->
+                    <div class="glass rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="font-bold text-white text-sm">สำรองและกู้คืนข้อมูลทั้งหมด (JSON)</h3>
+                            <p class="text-xs text-slate-400">ดาวน์โหลดข้อมูลทั้งหมดเก็บไว้ หรืออัปโหลดไฟล์สำรองเพื่อกู้คืนได้ทุกเมื่อ</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="backupJSON()" class="px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-medium flex items-center gap-1.5">
+                                <i data-lucide="download" class="w-4 h-4"></i> Backup JSON
+                            </button>
+                            <label class="px-4 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-xs font-medium flex items-center gap-1.5 cursor-pointer">
+                                <i data-lucide="upload" class="w-4 h-4"></i> Restore JSON
+                                <input type="file" accept=".json" onchange="restoreJSON(event)" class="hidden">
+                            </label>
+                        </div>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- MODAL: ADD / EDIT TICKET                       -->
+    <!-- ============================================== -->
+    <div id="ticket-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="glass rounded-3xl w-full max-w-xl border border-slate-700/60 overflow-hidden animate-scale-in">
+            <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+                <h3 id="ticket-modal-title" class="font-bold text-lg text-white">เพิ่ม/แก้ไขงานซ่อมบำรุง</h3>
+                <button type="button" onclick="closeModal('ticket-modal')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="ticket-form" onsubmit="saveTicket(event)" class="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+                <input type="hidden" id="ticket-edit-id">
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1">เชื่อมโยงทรัพย์สิน (ไม่บังคับ)</label>
+                    <select id="t-asset" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white"></select>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1">หัวข้อ / อาการที่แจ้ง *</label>
+                    <input type="text" id="t-title" required class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs text-slate-300 mb-1">หมวดหมู่</label>
+                        <select id="t-category" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-300 mb-1">สถานที่</label>
+                        <select id="t-location" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-300 mb-1">ความสำคัญ</label>
+                        <select id="t-priority" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                            <option value="ทั่วไป">ทั่วไป</option>
+                            <option value="ปานกลาง">ปานกลาง</option>
+                            <option value="สูง">สูง</option>
+                            <option value="ด่วนมาก">ด่วนมาก</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-300 mb-1">สถานะ</label>
+                        <select id="t-status" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                            <option value="รอดำเนินการ">รอดำเนินการ</option>
+                            <option value="กำลังดำเนินการ">กำลังดำเนินการ</option>
+                            <option value="เสร็จสิ้น">เสร็จสิ้น</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-300 mb-1">ผู้รับผิดชอบ</label>
+                        <select id="t-assignee" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-300 mb-1">วันที่นัดหมาย</label>
+                        <input type="date" id="t-date" required class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1">ความคืบหน้า (%): <span id="t-progress-val" class="text-accent font-bold">0%</span></label>
+                    <input type="range" id="t-progress" min="0" max="100" step="5" value="0" oninput="document.getElementById('t-progress-val').textContent=this.value+'%'" class="w-full accent-cyan-400">
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1">หมายเหตุ</label>
+                    <textarea id="t-note" rows="2" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white"></textarea>
+                </div>
+                <div class="pt-3 flex justify-end gap-2 border-t border-slate-800">
+                    <button type="button" onclick="closeModal('ticket-modal')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm">ยกเลิก</button>
+                    <button type="submit" class="btn-accent px-5 py-2 rounded-xl text-sm">บันทึกข้อมูล</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- MODAL: ADD / EDIT ASSET                        -->
+    <!-- ============================================== -->
+    <div id="asset-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="glass rounded-3xl w-full max-w-xl border border-slate-700/60 overflow-hidden animate-scale-in">
+            <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+                <h3 id="asset-modal-title" class="font-bold text-lg text-white">เพิ่ม/แก้ไขทรัพย์สิน</h3>
+                <button type="button" onclick="closeModal('asset-modal')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form id="asset-form" onsubmit="saveAsset(event)" class="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+                <input type="hidden" id="asset-edit-id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs text-slate-300 mb-1">รหัสทรัพย์สิน (เว้นว่างเพื่อให้สร้างอัตโนมัติ)</label>
+                        <input type="text" id="a-id" placeholder="AST-001" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-300 mb-1">ชื่อทรัพย์สิน *</label>
+                        <input type="text" id="a-name" required class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-300 mb-1">รุ่น / Model</label>
+                        <input type="text" id="a-model" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-300 mb-1">ซีเรียล (S/N)</label>
+                        <input type="text" id="a-serial" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-300 mb-1">ประเภท / หมวดหมู่</label>
+                        <select id="a-category" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-slate-300 mb-1">สถานที่ติดตั้ง</label>
+                        <select id="a-location" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white"></select>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs text-slate-300 mb-1">สถานะ</label>
+                        <select id="a-status" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                            <option value="ปกติ">ปกติ</option>
+                            <option value="กำลังซ่อม">กำลังซ่อม</option>
+                            <option value="ปลดระวาง">ปลดระวาง</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1">หมายเหตุ</label>
+                    <textarea id="a-note" rows="2" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white"></textarea>
+                </div>
+                <div class="pt-3 flex justify-end gap-2 border-t border-slate-800">
+                    <button type="button" onclick="closeModal('asset-modal')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm">ยกเลิก</button>
+                    <button type="submit" class="btn-accent px-5 py-2 rounded-xl text-sm">บันทึกทรัพย์สิน</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- MODAL: TRANSFER ASSET LOCATION                 -->
+    <!-- ============================================== -->
+    <div id="transfer-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="glass rounded-3xl w-full max-w-md border border-slate-700/60 overflow-hidden animate-scale-in">
+            <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+                <h3 class="font-bold text-lg text-white flex items-center gap-2">
+                    <i data-lucide="arrow-right-left" class="w-5 h-5 text-sky-400"></i> ย้ายจุดติดตั้งทรัพย์สิน
+                </h3>
+                <button type="button" onclick="closeModal('transfer-modal')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form onsubmit="confirmTransferAsset(event)" class="p-6 space-y-4">
+                <input type="hidden" id="tr-asset-id">
+                <div class="bg-slate-900/70 p-3 rounded-xl border border-slate-800 text-xs">
+                    <p id="tr-asset-name" class="font-bold text-white text-sm"></p>
+                    <p class="text-slate-400 mt-1">สถานที่ปัจจุบัน: <span id="tr-current-loc" class="text-amber-300"></span></p>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1">สถานที่ใหม่ *</label>
+                    <select id="tr-new-loc" required class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white"></select>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1">วันที่ย้าย *</label>
+                    <input type="date" id="tr-date" required class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1">ผู้ดำเนินการย้าย</label>
+                    <select id="tr-operator" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white"></select>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1">หมายเหตุ / เหตุผลในการย้าย</label>
+                    <input type="text" id="tr-note" placeholder="เช่น ย้ายสลับใช้งาน, ปรับปรุงพื้นที่" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                </div>
+                <div class="pt-3 flex justify-end gap-2 border-t border-slate-800">
+                    <button type="button" onclick="closeModal('transfer-modal')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm">ยกเลิก</button>
+                    <button type="submit" class="btn-accent px-5 py-2 rounded-xl text-sm">บันทึกการย้ายจุด</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- MODAL: ASSET HISTORY (TRANSFER & REPAIRS)      -->
+    <!-- ============================================== -->
+    <div id="history-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="glass rounded-3xl w-full max-w-2xl border border-slate-700/60 overflow-hidden animate-scale-in">
+            <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <h3 id="hist-asset-title" class="font-bold text-base sm:text-lg text-white truncate">ประวัติทรัพย์สิน</h3>
+                    <p id="hist-asset-sub" class="text-xs text-slate-400 truncate"></p>
+                </div>
+                <button type="button" onclick="closeModal('history-modal')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 shrink-0"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="inline-flex p-1 rounded-xl bg-slate-900 border border-slate-800">
+                        <button type="button" id="hist-tab-loc" onclick="switchHistoryTab('loc')" class="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-accent-soft text-accent">ประวัติย้ายจุด</button>
+                        <button type="button" id="hist-tab-rep" onclick="switchHistoryTab('rep')" class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white">ประวัติซ่อมแซม</button>
+                    </div>
+                    <button type="button" onclick="quickRepairCurrentAsset()" class="btn-accent px-3.5 py-1.5 rounded-xl text-xs flex items-center gap-1.5">
+                        <i data-lucide="wrench" class="w-3.5 h-3.5"></i> แจ้งซ่อมเครื่องนี้ทันที
+                    </button>
+                </div>
+                <div id="hist-content-loc" class="space-y-3"></div>
+                <div id="hist-content-rep" class="hidden space-y-2.5"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- MODAL: IMPORT ASSETS FROM EXCEL / CSV          -->
+    <!-- ============================================== -->
+    <div id="asset-import-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="glass rounded-3xl w-full max-w-4xl border border-slate-700/60 overflow-hidden animate-scale-in">
+            <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+                <div>
+                    <h3 class="font-bold text-lg text-white flex items-center gap-2">
+                        <i data-lucide="file-up" class="w-5 h-5 text-violet-400"></i> นำเข้าทรัพย์สินจากไฟล์ Excel / CSV
+                    </h3>
+                    <p class="text-xs text-slate-400 mt-0.5">รองรับไฟล์ .xlsx, .xls และ .csv พร้อมจับคู่หัวคอลัมน์ภาษาไทย/อังกฤษอัตโนมัติ</p>
+                </div>
+                <button type="button" onclick="closeModal('asset-import-modal')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+                <div id="asset-dropzone"
+                    ondragover="handleAssetDragOver(event)"
+                    ondragleave="handleAssetDragLeave(event)"
+                    ondrop="handleAssetDrop(event)"
+                    onclick="document.getElementById('asset-import-file').click()"
+                    class="border-2 border-dashed border-slate-700 hover:border-accent rounded-2xl p-6 text-center cursor-pointer bg-slate-900/50 hover:bg-slate-900/80 transition-all">
+                    <input type="file" id="asset-import-file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleAssetFileSelect(event)">
+                    <div class="w-12 h-12 rounded-2xl bg-violet-500/15 text-violet-300 flex items-center justify-center mx-auto mb-3">
+                        <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+                    </div>
+                    <p class="text-sm font-medium text-white">ลากไฟล์มาวางที่นี่ หรือ <span class="text-accent underline">คลิกเพื่อเลือกไฟล์</span></p>
+                    <p class="text-xs text-slate-400 mt-1">หัวคอลัมน์ที่รองรับ: รหัสทรัพย์สิน/code, ชื่อทรัพย์สิน/name, รุ่น/model, ซีเรียล/serial, ประเภท/หมวดหมู่/category, สถานที่/location, สถานะ/status</p>
+                    <p id="asset-import-filename" class="text-xs text-emerald-400 font-medium mt-2 hidden"></p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-900/60 border border-slate-800 rounded-2xl p-4 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                        <label for="import-duplicate-mode" class="text-slate-300 font-medium">หากพบรหัสทรัพย์สินซ้ำ:</label>
+                        <select id="import-duplicate-mode" class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200 focus:outline-none focus:border-accent">
+                            <option value="skip">ข้ามรายการที่ซ้ำ</option>
+                            <option value="update">อัปเดตข้อมูลทับของเดิม</option>
+                        </select>
+                    </div>
+                    <label class="flex items-center gap-2 text-slate-300 cursor-pointer">
+                        <input type="checkbox" id="import-auto-add-meta" checked class="w-4 h-4 rounded border-slate-600 accent-cyan-400">
+                        <span>เพิ่มหมวดหมู่/สถานที่ใหม่เข้าหน้าตั้งค่าระบบอัตโนมัติ</span>
+                    </label>
+                </div>
+
+                <div id="asset-import-error" class="hidden p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-300 text-xs"></div>
+
+                <div id="asset-import-preview-wrap" class="hidden space-y-2">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-slate-300 font-medium">ตัวอย่างข้อมูลก่อนนำเข้า (<span id="asset-import-count" class="text-accent font-bold">0</span> รายการ)</span>
+                        <span id="asset-import-dup-summary" class="text-amber-300"></span>
+                    </div>
+                    <div class="data-table-wrapper max-h-60 rounded-xl border border-slate-700/70">
+                        <table class="data-table text-left text-xs">
+                            <thead>
+                                <tr class="text-[11px] text-slate-300">
+                                    <th class="py-2 px-3">รหัส</th>
+                                    <th class="py-2 px-3">ชื่อทรัพย์สิน</th>
+                                    <th class="py-2 px-3">รุ่น / Model</th>
+                                    <th class="py-2 px-3">ประเภท/หมวดหมู่</th>
+                                    <th class="py-2 px-3">สถานที่</th>
+                                    <th class="py-2 px-3 text-center">สถานะ</th>
+                                    <th class="py-2 px-3 text-center">ตรวจสอบ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="asset-import-preview-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800">
+                    <button type="button" onclick="downloadAssetTemplate()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-medium flex items-center gap-1.5">
+                        <i data-lucide="download" class="w-4 h-4"></i> ดาวน์โหลดไฟล์ตัวอย่าง (.xlsx)
+                    </button>
+                    <div class="flex items-center gap-2.5">
+                        <button type="button" onclick="closeModal('asset-import-modal')" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm">ยกเลิก</button>
+                        <button type="button" id="btn-confirm-asset-import" disabled onclick="confirmAssetImport()" class="btn-accent px-6 py-2.5 rounded-xl text-sm opacity-50 cursor-not-allowed">ยืนยันนำเข้าข้อมูล</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- MODAL: ADD PM PLAN                             -->
+    <!-- ============================================== -->
+    <div id="pm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+        <div class="glass rounded-3xl w-full max-w-md border border-slate-700/60 overflow-hidden animate-scale-in">
+            <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+                <h3 class="font-bold text-lg text-white">เพิ่มแผนบำรุงรักษาเชิงป้องกัน (PM)</h3>
+                <button type="button" onclick="closeModal('pm-modal')" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form onsubmit="savePM(event)" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1">ชื่องานตรวจเช็ค PM *</label>
+                    <input type="text" id="pm-title" required placeholder="เช่น ล้างฟิลเตอร์แอร์ชั้น 1-3" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1">หมวดหมู่</label>
+                    <select id="pm-category" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white"></select>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1">รอบความถี่</label>
+                    <select id="pm-freq" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                        <option value="รายสัปดาห์">รายสัปดาห์</option>
+                        <option value="รายเดือน" selected>รายเดือน</option>
+                        <option value="รายไตรมาส">รายไตรมาส</option>
+                        <option value="ราย 6 เดือน">ราย 6 เดือน</option>
+                        <option value="รายปี">รายปี</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-300 mb-1">ผู้รับผิดชอบ</label>
+                    <select id="pm-assignee" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white"></select>
+                </div>
+                <div class="pt-3 flex justify-end gap-2 border-t border-slate-800">
+                    <button type="button" onclick="closeModal('pm-modal')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm">ยกเลิก</button>
+                    <button type="submit" class="btn-accent px-5 py-2 rounded-xl text-sm">บันทึกแผน PM</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- MODAL: CONFIRM DELETE                          -->
+    <!-- ============================================== -->
+    <div id="confirm-modal" class="fixed inset-0 z-[80] hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div class="glass rounded-3xl w-full max-w-sm border border-slate-700/60 p-6 text-center space-y-4 animate-scale-in">
+            <div class="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-400 flex items-center justify-center mx-auto">
+                <i data-lucide="trash-2" class="w-6 h-6"></i>
+            </div>
+            <h3 class="font-bold text-lg text-white">ยืนยันการลบข้อมูล</h3>
+            <p id="confirm-message" class="text-sm text-slate-300">คุณต้องการลบรายการนี้ใช่หรือไม่?</p>
+            <div class="flex gap-2 justify-center pt-2">
+                <button type="button" onclick="closeModal('confirm-modal')" class="flex-1 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm">ยกเลิก</button>
+                <button type="button" id="confirm-ok-btn" class="flex-1 px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-sm font-semibold">ยืนยันลบ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- ALL JAVASCRIPT STRICTLY INSIDE THIS SCRIPT TAG -->
+    <!-- ============================================== -->
+    <script>
+        const STORAGE_KEY = 'smart_building_maintenance_v4';
+        let ticketSort = { key: 'date', dir: 'desc' };
+        let currentHistoryAssetId = null;
+        let pendingAssetImports = [];
+        let confirmCallback = null;
+
+        const DEFAULT_STATE = {
+            settings: {
+                appName: 'Smart Maintenance Hub',
+                appSubtitle: 'ระบบซ่อมบำรุงในอาคาร',
+                theme: 'cyan',
+                logo: { mode: 'emoji', emoji: '🏢', bg: '#06b6d4', dataUrl: '' },
+                background: {
+                    mode: 'preset',
+                    preset: 'slate',
+                    gradC1: '#0f172a',
+                    gradC2: '#1e1b4b',
+                    gradAngle: 135,
+                    imageUrl: '',
+                    dim: 45,
+                    blur: 0,
+                    orbs: true
+                },
+                motion: 'dynamic',
+                menuLabels: {
+                    dashboard: 'ภาพรวมระบบ',
+                    schedule: 'ตารางซ่อมบำรุง',
+                    assets: 'ทะเบียนทรัพย์สิน',
+                    plans: 'แผนการซ่อม & PM',
+                    request: 'แจ้งซ่อมล่วงหน้า',
+                    settings: 'ตั้งค่าระบบอิสระ'
+                }
+            },
+            categories: [
+                { name: 'ระบบแอร์', color: '#38bdf8' },
+                { name: 'ระบบไฟฟ้า', color: '#f59e0b' },
+                { name: 'ระบบประปา', color: '#10b981' },
+                { name: 'ลิฟต์และบันไดเลื่อน', color: '#a855f7' },
+                { name: 'โครงสร้างและทั่วไป', color: '#f43f5e' }
+            ],
+            locations: [
+                'อาคาร A ชั้น 1 ล็อบบี้',
+                'อาคาร A ชั้น 3 ห้องประชุม',
+                'อาคาร B ชั้น 2 สำนักงาน',
+                'ห้องปั๊มน้ำ ชั้นใต้ดิน B1',
+                'ดาดฟ้า อาคาร A'
+            ],
+            technicians: ['ช่างสมชาย (ไฟฟ้า)', 'ช่างวิชัย (แอร์)', 'ช่างนพดล (ประปา)', 'ทีมช่างอาคารกลาง'],
+            assets: [
+                {
+                    id: 'AST-001',
+                    name: 'เครื่องปรับอากาศ Chiller #1',
+                    model: 'Daikin Inverter 36,000 BTU',
+                    serial: 'SN-DK-2025-001',
+                    category: 'ระบบแอร์',
+                    location: 'อาคาร A ชั้น 1 ล็อบบี้',
+                    status: 'กำลังซ่อม',
+                    note: 'ตรวจเช็คคอยล์เย็นทุก 3 เดือน',
+                    locationHistory: [
+                        { date: '2025-01-10', from: 'คลังพัสดุกลาง', to: 'อาคาร B ชั้น 2 สำนักงาน', by: 'ช่างวิชัย (แอร์)', note: 'ติดตั้งเริ่มต้น' },
+                        { date: '2026-04-15', from: 'อาคาร B ชั้น 2 สำนักงาน', to: 'อาคาร A ชั้น 1 ล็อบบี้', by: 'ทีมช่างอาคารกลาง', note: 'ย้ายมาเสริมความเย็นโซนล็อบบี้' }
+                    ]
+                },
+                {
+                    id: 'AST-002',
+                    name: 'ปั๊มน้ำเพิ่มแรงดัน (Booster Pump)',
+                    model: 'Grundfos CR-10',
+                    serial: 'SN-GF-2025-088',
+                    category: 'ระบบประปา',
+                    location: 'ห้องปั๊มน้ำ ชั้นใต้ดิน B1',
+                    status: 'ปกติ',
+                    note: 'ทำงานสลับอัตโนมัติกับปั๊ม #2',
+                    locationHistory: [
+                        { date: '2024-11-01', from: 'ผู้จำหน่ายติดตั้ง', to: 'ห้องปั๊มน้ำ ชั้นใต้ดิน B1', by: 'ช่างนพดล (ประปา)', note: 'ติดตั้งประจำจุด' }
+                    ]
+                },
+                {
+                    id: 'AST-003',
+                    name: 'ตู้ควบคุมไฟฟ้าหลัก (MDB-A)',
+                    model: 'Schneider Electric Prisma',
+                    serial: 'SN-SC-2024-412',
+                    category: 'ระบบไฟฟ้า',
+                    location: 'อาคาร A ชั้น 3 ห้องประชุม',
+                    status: 'ปกติ',
+                    note: 'สแกนความร้อนด้วยกล้อง Thermal ปีละครั้ง',
+                    locationHistory: [
+                        { date: '2024-06-20', from: 'ติดตั้งใหม่', to: 'อาคาร A ชั้น 3 ห้องประชุม', by: 'ช่างสมชาย (ไฟฟ้า)', note: 'ติดตั้งระบบไฟหลัก' }
+                    ]
+                },
+                {
+                    id: 'AST-004',
+                    name: 'เครื่องสำรองไฟ (UPS 10kVA)',
+                    model: 'APC Smart-UPS RT',
+                    serial: 'SN-APC-2026-009',
+                    category: 'ระบบไฟฟ้า',
+                    location: 'อาคาร B ชั้น 2 สำนักงาน',
+                    status: 'ปกติ',
+                    note: 'สำรองไฟห้องเซิร์ฟเวอร์ย่อย',
+                    locationHistory: [
+                        { date: '2026-02-05', from: 'คลังพัสดุกลาง', to: 'อาคาร B ชั้น 2 สำนักงาน', by: 'ช่างสมชาย (ไฟฟ้า)', note: 'ติดตั้งใหม่' }
+                    ]
+                }
+            ],
+            tickets: [
+                {
+                    id: 'MT-2026-001',
+                    assetId: 'AST-001',
+                    title: 'แอร์มีน้ำหยดบริเวณช่องลมออก',
+                    category: 'ระบบแอร์',
+                    location: 'อาคาร A ชั้น 1 ล็อบบี้',
+                    priority: 'ด่วนมาก',
+                    assignee: 'ช่างวิชัย (แอร์)',
+                    date: '2026-12-29',
+                    status: 'กำลังดำเนินการ',
+                    progress: 60,
+                    note: 'กำลังล้างท่อน้ำทิ้งและตรวจระดับน้ำยา'
+                },
+                {
+                    id: 'MT-2026-002',
+                    assetId: 'AST-003',
+                    title: 'หลอดไฟ LED ดาวน์ไลท์กระพริบ 3 ดวง',
+                    category: 'ระบบไฟฟ้า',
+                    location: 'อาคาร A ชั้น 3 ห้องประชุม',
+                    priority: 'ปานกลาง',
+                    assignee: 'ช่างสมชาย (ไฟฟ้า)',
+                    date: '2026-12-30',
+                    status: 'รอดำเนินการ',
+                    progress: 0,
+                    note: 'เตรียมเบิกหลอดไฟขนาด 12W'
+                },
+                {
+                    id: 'MT-2026-003',
+                    assetId: 'AST-002',
+                    title: 'เช็คแรงดันและซีลปั๊มน้ำประจำเดือน',
+                    category: 'ระบบประปา',
+                    location: 'ห้องปั๊มน้ำ ชั้นใต้ดิน B1',
+                    priority: 'ทั่วไป',
+                    assignee: 'ช่างนพดล (ประปา)',
+                    date: '2026-12-20',
+                    status: 'เสร็จสิ้น',
+                    progress: 100,
+                    note: 'แรงดันปกติ ไม่มีน้ำรั่วซึม'
+                }
+            ],
+            pmPlans: [
+                { id: 'PM-001', title: 'ล้างฟิลเตอร์แอร์โซนสำนักงาน', category: 'ระบบแอร์', freq: 'รายเดือน', assignee: 'ช่างวิชัย (แอร์)', done: true },
+                { id: 'PM-002', title: 'ตรวจสอบตู้เบรกเกอร์และขันจุดต่อสายไฟ', category: 'ระบบไฟฟ้า', freq: 'รายไตรมาส', assignee: 'ช่างสมชาย (ไฟฟ้า)', done: false },
+                { id: 'PM-003', title: 'ทดสอบระบบสำรองไฟฉุกเฉินและทางหนีไฟ', category: 'ระบบไฟฟ้า', freq: 'รายเดือน', assignee: 'ทีมช่างอาคารกลาง', done: false }
+            ]
+        };
+
+        let state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    state = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE)), parsed);
+                    state.settings = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE.settings)), parsed.settings || {});
+                    state.settings.background = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE.settings.background)), (parsed.settings && parsed.settings.background) || {});
+                    state.settings.menuLabels = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE.settings.menuLabels)), (parsed.settings && parsed.settings.menuLabels) || {});
+                }
+            } catch (e) {
+                console.warn('Could not load localStorage:', e);
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {
+                showToast('ไม่สามารถบันทึกข้อมูลลง localStorage ได้ (พื้นที่อาจเต็ม)', 'error');
+            }
+        }
+
+        function refreshIcons() {
+            try {
+                if (typeof lucide !== 'undefined' && lucide.createIcons) {
+                    lucide.createIcons();
+                }
+            } catch (e) {}
+        }
+
+        function showToast(msg, type = 'success') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const colors = {
+                success: 'bg-emerald-950/90 border-emerald-500/50 text-emerald-200',
+                error: 'bg-rose-950/90 border-rose-500/50 text-rose-200',
+                info: 'bg-sky-950/90 border-sky-500/50 text-sky-200'
+            };
+            const el = document.createElement('div');
+            el.className = `toast-item pointer-events-auto px-4 py-3 rounded-xl border text-xs sm:text-sm shadow-xl backdrop-blur-md transition-all ${colors[type] || colors.info}`;
+            el.innerHTML = `<span>${msg}</span><div class="toast-progress"></div>`;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                el.style.transform = 'translateX(30px)';
+                setTimeout(() => el.remove(), 260);
+            }, 3200);
+        }
+
+        function openModal(id) {
+            const m = document.getElementById(id);
+            if (m) {
+                m.classList.remove('hidden');
+                m.classList.add('flex');
+                refreshIcons();
+            }
+        }
+
+        function closeModal(id) {
+            const m = document.getElementById(id);
+            if (m) {
+                m.classList.add('hidden');
+                m.classList.remove('flex');
+            }
+        }
+
+        function openConfirm(msg, callback) {
+            document.getElementById('confirm-message').textContent = msg;
+            confirmCallback = callback;
+            openModal('confirm-modal');
+        }
+
+        function toggleMobileSidebar() {
+            const sb = document.getElementById('sidebar');
+            const bd = document.getElementById('sidebar-backdrop');
+            sb.classList.toggle('-translate-x-full');
+            bd.classList.toggle('hidden');
+        }
+
+        function switchView(target) {
+            document.querySelectorAll('.view-section').forEach(sec => sec.classList.remove('active'));
+            const activeSec = document.getElementById(`view-${target}`);
+            if (activeSec) activeSec.classList.add('active');
+
+            document.querySelectorAll('.nav-item').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.target === target);
+            });
+
+            const titles = {
+                dashboard: [state.settings.menuLabels.dashboard || 'ภาพรวมระบบ', 'สรุปสถานะงานซ่อมบำรุง ทรัพย์สิน และแผน PM ประจำอาคาร'],
+                schedule: [state.settings.menuLabels.schedule || 'ตารางซ่อมบำรุง', 'ตารางจัดการงานซ่อมแบบ Spreadsheet พร้อมค้นหา กรอง และส่งออก CSV'],
+                assets: [state.settings.menuLabels.assets || 'ทะเบียนทรัพย์สิน', 'จัดการทรัพย์สินในอาคาร กรองประเภท นำเข้า Excel และติดตามประวัติย้ายจุด/ซ่อมแซม'],
+                plans: [state.settings.menuLabels.plans || 'แผนการซ่อม & PM', 'ติดตามความคืบหน้างานซ่อมและเช็คลิสต์บำรุงรักษาเชิงป้องกัน'],
+                request: [state.settings.menuLabels.request || 'แจ้งซ่อมล่วงหน้า', 'แบบฟอร์มจองคิวซ่อมบำรุงล่วงหน้า เชื่อมโยงทะเบียนทรัพย์สินอัตโนมัติ'],
+                settings: [state.settings.menuLabels.settings || 'ตั้งค่าระบบอิสระ', 'ปรับแต่งชื่อระบบ โลโก้ สีธีม หมวดหมู่ สถานที่ รายชื่อช่าง และสำรองข้อมูล']
+            };
+            const [t, s] = titles[target] || ['ระบบซ่อมบำรุง', ''];
+            document.getElementById('page-title').textContent = t;
+            document.getElementById('page-subtitle').textContent = s;
+
+            if (window.innerWidth < 1024) {
+                document.getElementById('sidebar').classList.add('-translate-x-full');
+                document.getElementById('sidebar-backdrop').classList.add('hidden');
+            }
+            refreshIcons();
+        }
+
+        function getCategoryColor(name) {
+            const found = (state.categories || []).find(c => c.name === name);
+            return found ? found.color : '#64748b';
+        }
+
+        function applyTheme(theme) {
+            state.settings.theme = theme;
+            document.documentElement.setAttribute('data-theme', theme);
+            saveState();
+            showToast(`เปลี่ยนธีมสีเป็น ${theme.toUpperCase()} เรียบร้อย`);
+        }
+
+        function renderBrandAndLogo() {
+            const s = state.settings;
+            document.documentElement.setAttribute('data-theme', s.theme || 'cyan');
+            document.getElementById('sidebar-app-name').textContent = s.appName;
+            document.getElementById('sidebar-app-subtitle').textContent = s.appSubtitle;
+            document.title = `${s.appName} | ${s.appSubtitle}`;
+
+            Object.keys(s.menuLabels).forEach(k => {
+                const el = document.getElementById(`nav-label-${k}`);
+                if (el) el.textContent = s.menuLabels[k];
+                const inp = document.getElementById(`set-menu-${k}`);
+                if (inp) inp.value = s.menuLabels[k];
+            });
+            document.getElementById('set-app-name').value = s.appName;
+            document.getElementById('set-app-subtitle').value = s.appSubtitle;
+
+            const renderLogoInto = (box) => {
+                if (!box) return;
+                const logo = s.logo || { mode: 'emoji', emoji: '🏢', bg: '#06b6d4' };
+                if (logo.mode === 'upload' && logo.dataUrl) {
+                    box.style.backgroundColor = 'transparent';
+                    box.innerHTML = `<img src="${logo.dataUrl}" alt="logo" class="w-full h-full object-cover">`;
+                } else if (logo.mode === 'url' && logo.dataUrl) {
+                    box.style.backgroundColor = 'transparent';
+                    box.innerHTML = `<img src="${logo.dataUrl}" alt="logo" class="w-full h-full object-cover" onerror="this.outerHTML='<span class=text-xl>🏢</span>'">`;
+                } else {
+                    box.style.backgroundColor = logo.bg || '#06b6d4';
+                    box.innerHTML = `<span class="text-xl">${logo.emoji || '🏢'}</span>`;
+                }
+            };
+            renderLogoInto(document.getElementById('sidebar-logo-container'));
+            renderLogoInto(document.getElementById('logo-preview-box'));
+        }
+
+        function setLogoMode(mode) {
+            ['emoji', 'upload', 'url'].forEach(m => {
+                document.getElementById(`logo-panel-${m}`).classList.toggle('hidden', m !== mode);
+            });
+        }
+
+        function updateLogoEmoji() {
+            state.settings.logo = {
+                mode: 'emoji',
+                emoji: document.getElementById('logo-emoji-input').value || '🏢',
+                bg: document.getElementById('logo-bg-input').value || '#06b6d4',
+                dataUrl: ''
+            };
+            saveState();
+            renderBrandAndLogo();
+        }
+
+        function handleLogoUpload(e) {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                state.settings.logo = { mode: 'upload', emoji: '🏢', bg: '#06b6d4', dataUrl: evt.target.result };
+                saveState();
+                renderBrandAndLogo();
+                showToast('อัปโหลดโลโก้เรียบร้อยแล้ว');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function applyLogoUrl() {
+            const url = document.getElementById('logo-url-input').value.trim();
+            if (!url) return showToast('กรุณากรอก URL รูปภาพ', 'error');
+            state.settings.logo = { mode: 'url', emoji: '🏢', bg: '#06b6d4', dataUrl: url };
+            saveState();
+            renderBrandAndLogo();
+            showToast('เปลี่ยนโลโก้จาก URL เรียบร้อยแล้ว');
+        }
+
+        function resetLogo() {
+            state.settings.logo = { mode: 'emoji', emoji: '🏢', bg: '#06b6d4', dataUrl: '' };
+            saveState();
+            renderBrandAndLogo();
+            showToast('รีเซ็ตโลโก้กลับเป็นค่าเริ่มต้น', 'info');
+        }
+
+        function saveBrandSettings() {
+            state.settings.appName = document.getElementById('set-app-name').value.trim() || 'Smart Maintenance Hub';
+            state.settings.appSubtitle = document.getElementById('set-app-subtitle').value.trim() || 'ระบบซ่อมบำรุงในอาคาร';
+            ['dashboard', 'schedule', 'assets', 'plans', 'request', 'settings'].forEach(k => {
+                const v = document.getElementById(`set-menu-${k}`).value.trim();
+                if (v) state.settings.menuLabels[k] = v;
+            });
+            saveState();
+            renderBrandAndLogo();
+            showToast('บันทึกข้อมูลระบบและชื่อเมนูเรียบร้อย');
+        }
+
+        function populateSelects() {
+            const catOpts = state.categories.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+            const locOpts = state.locations.map(l => `<option value="${l}">${l}</option>`).join('');
+            const techOpts = state.technicians.map(t => `<option value="${t}">${t}</option>`).join('');
+            const assetOpts = `<option value="">-- ไม่ระบุทรัพย์สิน --</option>` + (state.assets || []).map(a => `<option value="${a.id}">${a.id} : ${a.name}</option>`).join('');
+
+            const setVal = (id, html, extraPrefix = '') => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                const cur = el.value;
+                el.innerHTML = extraPrefix + html;
+                if (cur && [...el.options].some(o => o.value === cur)) el.value = cur;
+            };
+
+            setVal('ticket-filter-category', catOpts, '<option value="all">หมวดหมู่: ทั้งหมด</option>');
+            setVal('asset-filter-category', catOpts, '<option value="all">ประเภท/หมวดหมู่: ทั้งหมด</option>');
+            setVal('asset-filter-location', locOpts, '<option value="all">สถานที่: ทั้งหมด</option>');
+            setVal('req-category', catOpts);
+            setVal('req-location', locOpts);
+            setVal('req-assignee', techOpts);
+            setVal('req-asset', assetOpts);
+            setVal('t-category', catOpts);
+            setVal('t-location', locOpts);
+            setVal('t-assignee', techOpts);
+            setVal('t-asset', assetOpts);
+            setVal('a-category', catOpts);
+            setVal('a-location', locOpts);
+            setVal('tr-new-loc', locOpts);
+            setVal('tr-operator', techOpts);
+            setVal('pm-category', catOpts);
+            setVal('pm-assignee', techOpts);
+        }
+
+        function renderDashboard() {
+            const total = state.tickets.length;
+            const completed = state.tickets.filter(t => t.status === 'เสร็จสิ้น').length;
+            const pending = total - completed;
+            const totalAssets = (state.assets || []).length;
+            const pmTotal = state.pmPlans.length;
+            const pmDone = state.pmPlans.filter(p => p.done).length;
+            const pmPct = pmTotal ? Math.round((pmDone / pmTotal) * 100) : 0;
+
+            document.getElementById('kpi-total-tickets').textContent = total;
+            document.getElementById('kpi-pending-tickets').textContent = pending;
+            document.getElementById('kpi-completed-tickets').textContent = completed;
+            document.getElementById('kpi-total-assets').textContent = totalAssets;
+            document.getElementById('kpi-pm-percent').textContent = `${pmPct}%`;
+            document.getElementById('kpi-pm-bar').style.width = `${pmPct}%`;
+            document.getElementById('kpi-pm-summary').textContent = `ดำเนินการแล้ว ${pmDone} จาก ${pmTotal} แผน`;
+
+            const urgent = state.tickets.filter(t => t.status !== 'เสร็จสิ้น').slice(0, 5);
+            const list = document.getElementById('dashboard-urgent-list');
+            if (!urgent.length) {
+                list.innerHTML = `<div class="text-center py-6 text-slate-400 text-xs">ยอดเยี่ยม! ไม่มีงานซ่อมค้างในระบบ</div>`;
+            } else {
+                list.innerHTML = urgent.map(t => `
+                    <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-900/70 border border-slate-800 hover:border-slate-700 transition">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2">
+                                <span class="font-mono text-[11px] text-accent">${t.id}</span>
+                                <span class="text-xs sm:text-sm font-medium text-white truncate">${t.title}</span>
+                            </div>
+                            <p class="text-[11px] text-slate-400 mt-0.5 truncate">${t.location} • ${t.assignee} • นัด ${t.date}</p>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg text-[11px] shrink-0 ${t.priority === 'ด่วนมาก' ? 'bg-rose-500/20 text-rose-300 border border-rose-500/35' : 'bg-amber-500/20 text-amber-300 border border-amber-500/35'}">${t.priority}</span>
+                    </div>
+                `).join('');
+            }
+        }
+
+        function sortTickets(key) {
+            if (ticketSort.key === key) {
+                ticketSort.dir = ticketSort.dir === 'asc' ? 'desc' : 'asc';
+            } else {
+                ticketSort.key = key;
+                ticketSort.dir = 'asc';
+            }
+            renderTickets();
+        }
+
+        function renderTickets() {
+            const q = (document.getElementById('ticket-search').value || '').toLowerCase();
+            const cat = document.getElementById('ticket-filter-category').value || 'all';
+            const st = document.getElementById('ticket-filter-status').value || 'all';
+            const pr = document.getElementById('ticket-filter-priority').value || 'all';
+
+            let rows = state.tickets.filter(t => {
+                const matchQ = !q || [t.id, t.title, t.location, t.assignee, t.category].join(' ').toLowerCase().includes(q);
+                const matchC = cat === 'all' || t.category === cat;
+                const matchS = st === 'all' || t.status === st;
+                const matchP = pr === 'all' || t.priority === pr;
+                return matchQ && matchC && matchS && matchP;
+            });
+
+            rows.sort((a, b) => {
+                const va = String(a[ticketSort.key] || '');
+                const vb = String(b[ticketSort.key] || '');
+                return ticketSort.dir === 'asc' ? va.localeCompare(vb, 'th') : vb.localeCompare(va, 'th');
+            });
+
+            const tbody = document.getElementById('tickets-table-body');
+            if (!rows.length) {
+                tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-slate-400">ไม่พบรายการงานซ่อมที่ตรงกับเงื่อนไข</td></tr>`;
+                return;
+            }
+
+            const prioBadge = {
+                'ด่วนมาก': 'bg-rose-500/20 text-rose-300 border-rose-500/35',
+                'สูง': 'bg-orange-500/20 text-orange-300 border-orange-500/35',
+                'ปานกลาง': 'bg-amber-500/20 text-amber-300 border-amber-500/35',
+                'ทั่วไป': 'bg-slate-700/60 text-slate-300 border-slate-600'
+            };
+
+            tbody.innerHTML = rows.map(t => {
+                const col = getCategoryColor(t.category);
+                return `
+                <tr>
+                    <td class="py-2.5 px-3 font-mono text-xs text-accent whitespace-nowrap">${t.id}</td>
+                    <td class="py-2.5 px-3">
+                        <div class="font-medium text-white">${t.title}</div>
+                        ${t.assetId ? `<span class="text-[10px] text-violet-300">ทรัพย์สิน: ${t.assetId}</span>` : ''}
+                    </td>
+                    <td class="py-2.5 px-3 whitespace-nowrap">
+                        <span class="px-2 py-0.5 rounded-md text-xs border" style="background:${col}20;color:${col};border-color:${col}44">${t.category}</span>
+                    </td>
+                    <td class="py-2.5 px-3 text-slate-300">${t.location}</td>
+                    <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                        <span class="px-2 py-0.5 rounded-md text-[11px] border ${prioBadge[t.priority] || prioBadge['ทั่วไป']}">${t.priority}</span>
+                    </td>
+                    <td class="py-2.5 px-3 text-slate-300 whitespace-nowrap">${t.assignee}</td>
+                    <td class="py-2.5 px-3 text-slate-300 whitespace-nowrap">${t.date}</td>
+                    <td class="py-2.5 px-3 text-center">
+                        <select onchange="updateTicketStatus('${t.id}', this.value)" class="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-accent cursor-pointer">
+                            <option value="รอดำเนินการ" ${t.status === 'รอดำเนินการ' ? 'selected' : ''}>รอดำเนินการ</option>
+                            <option value="กำลังดำเนินการ" ${t.status === 'กำลังดำเนินการ' ? 'selected' : ''}>กำลังดำเนินการ</option>
+                            <option value="เสร็จสิ้น" ${t.status === 'เสร็จสิ้น' ? 'selected' : ''}>เสร็จสิ้น</option>
+                        </select>
+                    </td>
+                    <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                        <button type="button" onclick="openTicketModal('${t.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 mr-1" title="แก้ไข"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                        <button type="button" onclick="deleteTicket('${t.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-rose-400" title="ลบ"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                    </td>
+                </tr>`;
+            }).join('');
+            refreshIcons();
+        }
+
+        function resetTicketFilters() {
+            document.getElementById('ticket-search').value = '';
+            document.getElementById('ticket-filter-category').value = 'all';
+            document.getElementById('ticket-filter-status').value = 'all';
+            document.getElementById('ticket-filter-priority').value = 'all';
+            renderTickets();
+            showToast('ล้างตัวกรองตารางซ่อมบำรุงแล้ว', 'info');
+        }
+
+        function updateTicketStatus(id, status) {
+            const t = state.tickets.find(x => x.id === id);
+            if (!t) return;
+            t.status = status;
+            if (status === 'เสร็จสิ้น') t.progress = 100;
+            saveState();
+            renderAll();
+            showToast(`อัปเดตสถานะ ${id} เป็น "${status}"`);
+        }
+
+        function openTicketModal(id = null) {
+            populateSelects();
+            document.getElementById('ticket-edit-id').value = id || '';
+            const today = new Date().toISOString().split('T')[0];
+            if (id) {
+                const t = state.tickets.find(x => x.id === id);
+                if (!t) return;
+                document.getElementById('ticket-modal-title').textContent = `แก้ไขงานซ่อม ${t.id}`;
+                document.getElementById('t-asset').value = t.assetId || '';
+                document.getElementById('t-title').value = t.title;
+                document.getElementById('t-category').value = t.category;
+                document.getElementById('t-location').value = t.location;
+                document.getElementById('t-priority').value = t.priority;
+                document.getElementById('t-status').value = t.status;
+                document.getElementById('t-assignee').value = t.assignee;
+                document.getElementById('t-date').value = t.date;
+                document.getElementById('t-progress').value = t.progress || 0;
+                document.getElementById('t-progress-val').textContent = `${t.progress || 0}%`;
+                document.getElementById('t-note').value = t.note || '';
+            } else {
+                document.getElementById('ticket-modal-title').textContent = 'เพิ่มงานซ่อมบำรุงใหม่';
+                document.getElementById('ticket-form').reset();
+                document.getElementById('t-date').value = today;
+                document.getElementById('t-progress').value = 0;
+                document.getElementById('t-progress-val').textContent = '0%';
+            }
+            openModal('ticket-modal');
+        }
+
+        function saveTicket(e) {
+            e.preventDefault();
+            const editId = document.getElementById('ticket-edit-id').value;
+            const payload = {
+                assetId: document.getElementById('t-asset').value,
+                title: document.getElementById('t-title').value.trim(),
+                category: document.getElementById('t-category').value,
+                location: document.getElementById('t-location').value,
+                priority: document.getElementById('t-priority').value,
+                status: document.getElementById('t-status').value,
+                assignee: document.getElementById('t-assignee').value,
+                date: document.getElementById('t-date').value,
+                progress: Number(document.getElementById('t-progress').value),
+                note: document.getElementById('t-note').value.trim()
+            };
+            if (editId) {
+                const idx = state.tickets.findIndex(x => x.id === editId);
+                if (idx >= 0) state.tickets[idx] = { ...state.tickets[idx], ...payload };
+                showToast(`แก้ไขงาน ${editId} สำเร็จ`);
+            } else {
+                const newId = `MT-2026-${String(state.tickets.length + 1).padStart(3, '0')}`;
+                state.tickets.unshift({ id: newId, ...payload });
+                showToast(`เพิ่มงานซ่อม ${newId} สำเร็จ`);
+            }
+            saveState();
+            closeModal('ticket-modal');
+            renderAll();
+        }
+
+        function deleteTicket(id) {
+            openConfirm(`ต้องการลบงานซ่อมรหัส ${id} ใช่หรือไม่?`, () => {
+                state.tickets = state.tickets.filter(t => t.id !== id);
+                saveState();
+                renderAll();
+                showToast(`ลบงาน ${id} เรียบร้อย`, 'info');
+            });
+        }
+
+        function exportTicketsCSV() {
+            const headers = ['รหัสงาน', 'รหัสทรัพย์สิน', 'เรื่อง/อาการ', 'หมวดหมู่', 'สถานที่', 'ความสำคัญ', 'ผู้รับผิดชอบ', 'วันที่นัดหมาย', 'สถานะ', 'ความคืบหน้า(%)', 'หมายเหตุ'];
+            const rows = state.tickets.map(t => [t.id, t.assetId || '', t.title, t.category, t.location, t.priority, t.assignee, t.date, t.status, t.progress || 0, t.note || '']);
+            const csv = '\uFEFF' + [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `maintenance_tickets_${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            showToast('ส่งออกตารางซ่อมบำรุง CSV สำเร็จ');
+        }
+
+        // ==========================================
+        // ASSETS REGISTRY, TRANSFER, HISTORY, EXCEL
+        // ==========================================
+        function renderAssets() {
+            const q = (document.getElementById('asset-search').value || '').toLowerCase();
+            const cat = document.getElementById('asset-filter-category').value || 'all';
+            const loc = document.getElementById('asset-filter-location').value || 'all';
+            const st = document.getElementById('asset-filter-status').value || 'all';
+
+            const rows = (state.assets || []).filter(a => {
+                const matchQ = !q || [a.id, a.name, a.model, a.serial, a.category, a.location].join(' ').toLowerCase().includes(q);
+                const matchC = cat === 'all' || a.category === cat;
+                const matchL = loc === 'all' || a.location === loc;
+                const matchS = st === 'all' || a.status === st;
+                return matchQ && matchC && matchL && matchS;
+            });
+
+            const tbody = document.getElementById('assets-table-body');
+            if (!rows.length) {
+                tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-slate-400">ไม่พบทรัพย์สินที่ตรงกับเงื่อนไขการค้นหา</td></tr>`;
+                return;
+            }
+
+            const statusCls = {
+                'ปกติ': 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35',
+                'กำลังซ่อม': 'bg-amber-500/20 text-amber-300 border-amber-500/35',
+                'ปลดระวาง': 'bg-slate-700/70 text-slate-400 border-slate-600'
+            };
+
+            tbody.innerHTML = rows.map(a => {
+                const col = getCategoryColor(a.category);
+                const repairCount = state.tickets.filter(t => t.assetId === a.id).length;
+                return `
+                <tr>
+                    <td class="py-2.5 px-3 font-mono text-xs text-accent whitespace-nowrap">${a.id}</td>
+                    <td class="py-2.5 px-3 font-medium text-white">${a.name}</td>
+                    <td class="py-2.5 px-3 text-slate-300">${a.model || '-'}</td>
+                    <td class="py-2.5 px-3 font-mono text-xs text-slate-400">${a.serial || '-'}</td>
+                    <td class="py-2.5 px-3 whitespace-nowrap">
+                        <span class="px-2 py-0.5 rounded-md text-xs border" style="background:${col}20;color:${col};border-color:${col}44">${a.category}</span>
+                    </td>
+                    <td class="py-2.5 px-3 text-slate-200">${a.location}</td>
+                    <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                        <span class="px-2 py-0.5 rounded-md text-[11px] border ${statusCls[a.status] || statusCls['ปกติ']}">${a.status}</span>
+                    </td>
+                    <td class="py-2.5 px-3 text-center">
+                        <span class="px-2 py-0.5 rounded-full text-xs bg-slate-800 text-slate-200 border border-slate-700">${repairCount} ครั้ง</span>
+                    </td>
+                    <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                        <button type="button" onclick="openTransferModal('${a.id}')" class="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-xs mr-1" title="ย้ายจุด">ย้ายจุด</button>
+                        <button type="button" onclick="openHistoryModal('${a.id}')" class="px-2 py-1 rounded-lg bg-violet-500/15 hover:bg-violet-500/25 text-violet-300 text-xs mr-1" title="ดูประวัติ">ประวัติ</button>
+                        <button type="button" onclick="openAssetModal('${a.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 mr-1" title="แก้ไข"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                        <button type="button" onclick="deleteAsset('${a.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-rose-400" title="ลบ"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                    </td>
+                </tr>`;
+            }).join('');
+            refreshIcons();
+        }
+
+        function resetAssetFilters() {
+            document.getElementById('asset-search').value = '';
+            document.getElementById('asset-filter-category').value = 'all';
+            document.getElementById('asset-filter-location').value = 'all';
+            document.getElementById('asset-filter-status').value = 'all';
+            renderAssets();
+            showToast('ล้างตัวกรองทรัพย์สินเรียบร้อย', 'info');
+        }
+
+        function openAssetModal(id = null) {
+            populateSelects();
+            document.getElementById('asset-edit-id').value = id || '';
+            if (id) {
+                const a = state.assets.find(x => x.id === id);
+                if (!a) return;
+                document.getElementById('asset-modal-title').textContent = `แก้ไขทรัพย์สิน ${a.id}`;
+                document.getElementById('a-id').value = a.id;
+                document.getElementById('a-id').readOnly = true;
+                document.getElementById('a-name').value = a.name;
+                document.getElementById('a-model').value = a.model || '';
+                document.getElementById('a-serial').value = a.serial || '';
+                document.getElementById('a-category').value = a.category;
+                document.getElementById('a-location').value = a.location;
+                document.getElementById('a-status').value = a.status;
+                document.getElementById('a-note').value = a.note || '';
+            } else {
+                document.getElementById('asset-modal-title').textContent = 'เพิ่มทรัพย์สินใหม่';
+                document.getElementById('asset-form').reset();
+                document.getElementById('a-id').readOnly = false;
+            }
+            openModal('asset-modal');
+        }
+
+        function saveAsset(e) {
+            e.preventDefault();
+            const editId = document.getElementById('asset-edit-id').value;
+            const today = new Date().toISOString().split('T')[0];
+            if (editId) {
+                const a = state.assets.find(x => x.id === editId);
+                if (a) {
+                    a.name = document.getElementById('a-name').value.trim();
+                    a.model = document.getElementById('a-model').value.trim();
+                    a.serial = document.getElementById('a-serial').value.trim();
+                    a.category = document.getElementById('a-category').value;
+                    a.location = document.getElementById('a-location').value;
+                    a.status = document.getElementById('a-status').value;
+                    a.note = document.getElementById('a-note').value.trim();
+                }
+                showToast(`แก้ไขทรัพย์สิน ${editId} สำเร็จ`);
+            } else {
+                let newId = document.getElementById('a-id').value.trim();
+                if (!newId) newId = `AST-${String((state.assets || []).length + 1).padStart(3, '0')}`;
+                if (state.assets.some(x => x.id === newId)) return showToast(`รหัส ${newId} มีอยู่ในระบบแล้ว`, 'error');
+                const loc = document.getElementById('a-location').value;
+                state.assets.unshift({
+                    id: newId,
+                    name: document.getElementById('a-name').value.trim(),
+                    model: document.getElementById('a-model').value.trim(),
+                    serial: document.getElementById('a-serial').value.trim(),
+                    category: document.getElementById('a-category').value,
+                    location: loc,
+                    status: document.getElementById('a-status').value,
+                    note: document.getElementById('a-note').value.trim(),
+                    locationHistory: [{ date: today, from: 'ลงทะเบียนใหม่', to: loc, by: state.technicians[0] || 'ผู้ดูแลระบบ', note: 'บันทึกจุดติดตั้งเริ่มต้น' }]
+                });
+                showToast(`เพิ่มทรัพย์สิน ${newId} เรียบร้อย`);
+            }
+            saveState();
+            closeModal('asset-modal');
+            renderAll();
+        }
+
+        function deleteAsset(id) {
+            openConfirm(`ต้องการลบทรัพย์สินรหัส ${id} ใช่หรือไม่?`, () => {
+                state.assets = state.assets.filter(a => a.id !== id);
+                saveState();
+                renderAll();
+                showToast(`ลบทรัพย์สิน ${id} เรียบร้อย`, 'info');
+            });
+        }
+
+        function openTransferModal(id) {
+            populateSelects();
+            const a = state.assets.find(x => x.id === id);
+            if (!a) return;
+            document.getElementById('tr-asset-id').value = a.id;
+            document.getElementById('tr-asset-name').textContent = `${a.id} : ${a.name}`;
+            document.getElementById('tr-current-loc').textContent = a.location;
+            document.getElementById('tr-date').value = new Date().toISOString().split('T')[0];
+            document.getElementById('tr-note').value = '';
+            openModal('transfer-modal');
+        }
+
+        function confirmTransferAsset(e) {
+            e.preventDefault();
+            const id = document.getElementById('tr-asset-id').value;
+            const a = state.assets.find(x => x.id === id);
+            if (!a) return;
+            const newLoc = document.getElementById('tr-new-loc').value;
+            const oldLoc = a.location;
+            if (!a.locationHistory) a.locationHistory = [];
+            a.locationHistory.unshift({
+                date: document.getElementById('tr-date').value,
+                from: oldLoc,
+                to: newLoc,
+                by: document.getElementById('tr-operator').value,
+                note: document.getElementById('tr-note').value.trim() || '-'
+            });
+            a.location = newLoc;
+            saveState();
+            closeModal('transfer-modal');
+            renderAll();
+            showToast(`ย้ายจุด ${a.id} ไปยัง ${newLoc} และบันทึกประวัติเรียบร้อย`);
+        }
+
+        function openHistoryModal(id) {
+            const a = state.assets.find(x => x.id === id);
+            if (!a) return;
+            currentHistoryAssetId = id;
+            document.getElementById('hist-asset-title').textContent = `${a.id} : ${a.name}`;
+            document.getElementById('hist-asset-sub').textContent = `รุ่น: ${a.model || '-'} | ปัจจุบันอยู่ที่: ${a.location}`;
+
+            const locBox = document.getElementById('hist-content-loc');
+            const hist = a.locationHistory || [];
+            locBox.innerHTML = hist.length ? hist.map(h => `
+                <div class="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 relative pl-5">
+                    <span class="w-2 h-2 rounded-full bg-accent absolute left-2 top-5"></span>
+                    <div class="flex justify-between text-xs text-slate-400">
+                        <span class="font-medium text-accent">${h.date}</span>
+                        <span>โดย: ${h.by || '-'}</span>
+                    </div>
+                    <p class="text-sm text-white mt-1">${h.from} <span class="text-slate-500">→</span> <span class="text-emerald-300 font-medium">${h.to}</span></p>
+                    ${h.note ? `<p class="text-xs text-slate-400 mt-1">หมายเหตุ: ${h.note}</p>` : ''}
+                </div>
+            `).join('') : `<p class="text-center text-slate-400 text-xs py-6">ยังไม่มีประวัติการย้ายจุด</p>`;
+
+            const reps = state.tickets.filter(t => t.assetId === a.id);
+            const repBox = document.getElementById('hist-content-rep');
+            repBox.innerHTML = reps.length ? reps.map(t => `
+                <div class="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800">
+                    <div class="flex justify-between items-center text-xs">
+                        <span class="font-mono text-accent">${t.id}</span>
+                        <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-200">${t.status}</span>
+                    </div>
+                    <p class="text-sm font-medium text-white mt-1">${t.title}</p>
+                    <p class="text-xs text-slate-400 mt-1">วันที่: ${t.date} • ช่าง: ${t.assignee}</p>
+                </div>
+            `).join('') : `<p class="text-center text-slate-400 text-xs py-6">ยังไม่มีประวัติการซ่อมแซมสำหรับทรัพย์สินนี้</p>`;
+
+            switchHistoryTab('loc');
+            openModal('history-modal');
+        }
+
+        function switchHistoryTab(tab) {
+            const isLoc = tab === 'loc';
+            document.getElementById('hist-content-loc').classList.toggle('hidden', !isLoc);
+            document.getElementById('hist-content-rep').classList.toggle('hidden', isLoc);
+            document.getElementById('hist-tab-loc').className = isLoc ? 'px-3.5 py-1.5 rounded-lg text-xs font-medium bg-accent-soft text-accent' : 'px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white';
+            document.getElementById('hist-tab-rep').className = !isLoc ? 'px-3.5 py-1.5 rounded-lg text-xs font-medium bg-accent-soft text-accent' : 'px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white';
+        }
+
+        function quickRepairCurrentAsset() {
+            if (!currentHistoryAssetId) return;
+            closeModal('history-modal');
+            switchView('request');
+            populateSelects();
+            document.getElementById('req-asset').value = currentHistoryAssetId;
+            onRequestAssetChange();
+        }
+
+        function exportAssetsCSV() {
+            const headers = ['รหัสทรัพย์สิน', 'ชื่อทรัพย์สิน', 'รุ่น', 'ซีเรียล', 'ประเภท/หมวดหมู่', 'สถานที่ติดตั้งปัจจุบัน', 'สถานะ', 'จำนวนครั้งที่ซ่อม', 'หมายเหตุ'];
+            const rows = (state.assets || []).map(a => [
+                a.id, a.name, a.model || '', a.serial || '', a.category, a.location, a.status,
+                state.tickets.filter(t => t.assetId === a.id).length, a.note || ''
+            ]);
+            const csv = '\uFEFF' + [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `building_assets_${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            showToast('ส่งออกทะเบียนทรัพย์สิน CSV สำเร็จ');
+        }
+
+        // Excel / CSV Import Handlers
+        function downloadAssetTemplate() {
+            const sampleRows = [
+                {
+                    'รหัสทรัพย์สิน': 'AST-101',
+                    'ชื่อทรัพย์สิน': 'เครื่องปรับอากาศห้องผู้บริหาร',
+                    'รุ่น': 'Daikin Inverter 24,000 BTU',
+                    'ซีเรียล': 'SN-DK-2026-101',
+                    'ประเภท/หมวดหมู่': (state.categories[0] && state.categories[0].name) || 'ระบบแอร์',
+                    'สถานที่': state.locations[0] || 'อาคาร A ชั้น 1 ล็อบบี้',
+                    'สถานะ': 'ปกติ',
+                    'หมายเหตุ': 'ตัวอย่างข้อมูลสำหรับนำเข้า'
+                },
+                {
+                    'รหัสทรัพย์สิน': 'AST-102',
+                    'ชื่อทรัพย์สิน': 'ปั๊มน้ำสำรอง #2',
+                    'รุ่น': 'Grundfos CR-10',
+                    'ซีเรียล': 'SN-GF-2026-102',
+                    'ประเภท/หมวดหมู่': (state.categories[2] && state.categories[2].name) || 'ระบบประปา',
+                    'สถานที่': state.locations[3] || 'ห้องปั๊มน้ำ ชั้นใต้ดิน B1',
+                    'สถานะ': 'ปกติ',
+                    'หมายเหตุ': 'ตรวจเช็คทุกเดือน'
+                }
+            ];
+            if (typeof XLSX !== 'undefined') {
+                const ws = XLSX.utils.json_to_sheet(sampleRows);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, 'Assets');
+                XLSX.writeFile(wb, 'asset_import_template.xlsx');
+                showToast('ดาวน์โหลดไฟล์ตัวอย่าง .xlsx เรียบร้อย');
+            } else {
+                const headers = Object.keys(sampleRows[0]);
+                const csv = '\uFEFF' + [headers, ...sampleRows.map(r => headers.map(h => r[h]))]
+                    .map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = 'asset_import_template.csv';
+                a.click();
+                showToast('ดาวน์โหลดไฟล์ตัวอย่าง .csv เรียบร้อย', 'info');
+            }
+        }
+
+        function openAssetImportModal() {
+            pendingAssetImports = [];
+            document.getElementById('asset-import-file').value = '';
+            document.getElementById('asset-import-filename').classList.add('hidden');
+            document.getElementById('asset-import-error').classList.add('hidden');
+            document.getElementById('asset-import-preview-wrap').classList.add('hidden');
+            const btn = document.getElementById('btn-confirm-asset-import');
+            btn.disabled = true;
+            btn.classList.add('opacity-50', 'cursor-not-allowed');
+            openModal('asset-import-modal');
+        }
+
+        function handleAssetDragOver(e) {
+            e.preventDefault();
+            document.getElementById('asset-dropzone').classList.add('border-accent');
+        }
+        function handleAssetDragLeave(e) {
+            e.preventDefault();
+            document.getElementById('asset-dropzone').classList.remove('border-accent');
+        }
+        function handleAssetDrop(e) {
+            e.preventDefault();
+            document.getElementById('asset-dropzone').classList.remove('border-accent');
+            const file = e.dataTransfer?.files?.[0];
+            if (file) processAssetImportFile(file);
+        }
+        function handleAssetFileSelect(e) {
+            const file = e.target?.files?.[0];
+            if (file) processAssetImportFile(file);
+        }
+
+        function normalizeAssetHeader(h) {
+            const s = String(h || '').trim().toLowerCase().replace(/\s+/g, '');
+            if (/รหัส|code|assetid|^id$/.test(s)) return 'id';
+            if (/ชื่อทรัพย์สิน|ทรัพย์สิน|name|assetname/.test(s)) return 'name';
+            if (/รุ่น|model/.test(s)) return 'model';
+            if (/ซีเรียล|serial|s\/n|^sn$/.test(s)) return 'serial';
+            if (/ประเภท|หมวดหมู่|category|type/.test(s)) return 'category';
+            if (/สถานที่|จุดติดตั้ง|location|place/.test(s)) return 'location';
+            if (/สถานะ|status/.test(s)) return 'status';
+            if (/หมายเหตุ|note|remark/.test(s)) return 'note';
+            return null;
+        }
+
+        function processAssetImportFile(file) {
+            const errBox = document.getElementById('asset-import-error');
+            errBox.classList.add('hidden');
+            const fname = document.getElementById('asset-import-filename');
+            fname.textContent = `ไฟล์ที่เลือก: ${file.name}`;
+            fname.classList.remove('hidden');
+
+            const ext = (file.name.split('.').pop() || '').toLowerCase();
+            if (!['xlsx', 'xls', 'csv'].includes(ext)) {
+                errBox.textContent = 'รองรับเฉพาะไฟล์ .xlsx, .xls และ .csv เท่านั้น';
+                errBox.classList.remove('hidden');
+                return;
+            }
+            if (typeof XLSX === 'undefined') {
+                errBox.textContent = 'ไม่สามารถโหลดไลบรารี SheetJS ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่';
+                errBox.classList.remove('hidden');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                try {
+                    const data = new Uint8Array(evt.target.result);
+                    const wb = XLSX.read(data, { type: 'array' });
+                    const ws = wb.Sheets[wb.SheetNames[0]];
+                    const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+                    if (!rawRows.length) {
+                        errBox.textContent = 'ไม่พบข้อมูลแถวในไฟล์ที่เลือก';
+                        errBox.classList.remove('hidden');
+                        return;
+                    }
+                    const defaultCat = (state.categories[0] && state.categories[0].name) || 'ทั่วไป';
+                    const defaultLoc = state.locations[0] || 'ไม่ระบุสถานที่';
+                    const validStatuses = ['ปกติ', 'กำลังซ่อม', 'ปลดระวาง'];
+                    const base = (state.assets || []).length + 1;
+
+                    pendingAssetImports = rawRows.map((row, idx) => {
+                        const mapped = { id: '', name: '', model: '', serial: '', category: '', location: '', status: 'ปกติ', note: '' };
+                        Object.keys(row).forEach(k => {
+                            const field = normalizeAssetHeader(k);
+                            if (field) mapped[field] = String(row[k] ?? '').trim();
+                        });
+                        if (!mapped.id) mapped.id = `AST-${String(base + idx).padStart(3, '0')}`;
+                        if (!mapped.category) mapped.category = defaultCat;
+                        if (!mapped.location) mapped.location = defaultLoc;
+                        if (!validStatuses.includes(mapped.status)) mapped.status = 'ปกติ';
+                        return mapped;
+                    }).filter(x => x.name);
+
+                    if (!pendingAssetImports.length) {
+                        errBox.textContent = 'ไม่พบคอลัมน์ "ชื่อทรัพย์สิน" หรือ "name" ที่มีข้อมูล';
+                        errBox.classList.remove('hidden');
+                        return;
+                    }
+                    renderAssetImportPreview();
+                } catch (err) {
+                    errBox.textContent = 'เกิดข้อผิดพลาดในการอ่านไฟล์: ' + (err.message || err);
+                    errBox.classList.remove('hidden');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function renderAssetImportPreview() {
+            const tbody = document.getElementById('asset-import-preview-body');
+            const existingIds = new Set((state.assets || []).map(a => a.id));
+            let dupCount = 0;
+            tbody.innerHTML = pendingAssetImports.map(item => {
+                const isDup = existingIds.has(item.id);
+                if (isDup) dupCount++;
+                return `
+                <tr>
+                    <td class="py-2 px-3 font-mono text-accent">${item.id}</td>
+                    <td class="py-2 px-3 text-white">${item.name}</td>
+                    <td class="py-2 px-3 text-slate-300">${item.model || '-'}</td>
+                    <td class="py-2 px-3 text-slate-300">${item.category}</td>
+                    <td class="py-2 px-3 text-slate-300">${item.location}</td>
+                    <td class="py-2 px-3 text-center text-slate-200">${item.status}</td>
+                    <td class="py-2 px-3 text-center">${isDup ? '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px]">รหัสซ้ำ</span>' : '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px]">ใหม่</span>'}</td>
+                </tr>`;
+            }).join('');
+            document.getElementById('asset-import-count').textContent = pendingAssetImports.length;
+            document.getElementById('asset-import-dup-summary').textContent = dupCount ? `พบรหัสซ้ำ ${dupCount} รายการ` : 'ไม่มีรหัสซ้ำ';
+            document.getElementById('asset-import-preview-wrap').classList.remove('hidden');
+            const btn = document.getElementById('btn-confirm-asset-import');
+            btn.disabled = false;
+            btn.classList.remove('opacity-50', 'cursor-not-allowed');
+        }
+
+        function confirmAssetImport() {
+            if (!pendingAssetImports.length) return;
+            const dupMode = document.getElementById('import-duplicate-mode').value;
+            const autoMeta = document.getElementById('import-auto-add-meta').checked;
+            const today = new Date().toISOString().split('T')[0];
+            const palette = ['#38bdf8', '#10b981', '#a855f7', '#f59e0b', '#f43f5e', '#14b8a6'];
+            let added = 0, updated = 0, skipped = 0;
+
+            pendingAssetImports.forEach(item => {
+                if (autoMeta) {
+                    if (item.category && !state.categories.some(c => c.name === item.category)) {
+                        state.categories.push({ name: item.category, color: palette[state.categories.length % palette.length] });
+                    }
+                    if (item.location && !state.locations.includes(item.location)) {
+                        state.locations.push(item.location);
+                    }
+                }
+                const existing = state.assets.find(a => a.id === item.id);
+                if (existing) {
+                    if (dupMode === 'update') {
+                        Object.assign(existing, { name: item.name, model: item.model, serial: item.serial, category: item.category, location: item.location, status: item.status, note: item.note });
+                        updated++;
+                    } else {
+                        skipped++;
+                    }
+                } else {
+                    state.assets.unshift({
+                        ...item,
+                        locationHistory: [{ date: today, from: 'นำเข้าจาก Excel/CSV', to: item.location, by: state.technicians[0] || 'ผู้ดูแลระบบ', note: 'นำเข้าข้อมูลอัตโนมัติ' }]
+                    });
+                    added++;
+                }
+            });
+            saveState();
+            closeModal('asset-import-modal');
+            renderAll();
+            showToast(`นำเข้าเสร็จสิ้น: เพิ่มใหม่ ${added}, อัปเดต ${updated}, ข้าม ${skipped}`);
+        }
+
+        // ==========================================
+        // REPAIR PLANS & PM
+        // ==========================================
+        function switchPlanSubtab(tab) {
+            const isRep = tab === 'repair';
+            document.getElementById('plan-subtab-repair').classList.toggle('hidden', !isRep);
+            document.getElementById('plan-subtab-pm').classList.toggle('hidden', isRep);
+            document.getElementById('subtab-btn-repair').className = isRep ? 'px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition bg-accent-soft text-accent' : 'px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition text-slate-400 hover:text-white';
+            document.getElementById('subtab-btn-pm').className = !isRep ? 'px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition bg-accent-soft text-accent' : 'px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition text-slate-400 hover:text-white';
+        }
+
+        function renderPlans() {
+            const repBox = document.getElementById('plan-subtab-repair');
+            repBox.innerHTML = state.tickets.map(t => `
+                <div class="glass rounded-2xl p-4 space-y-3 border border-slate-700/60">
+                    <div class="flex justify-between items-start gap-2">
+                        <div>
+                            <span class="font-mono text-[11px] text-accent">${t.id}</span>
+                            <h4 class="font-semibold text-white text-sm">${t.title}</h4>
+                            <p class="text-xs text-slate-400">${t.location} • ${t.assignee}</p>
+                        </div>
+                        <span class="text-xs font-bold text-accent">${t.progress || 0}%</span>
+                    </div>
+                    <input type="range" min="0" max="100" step="5" value="${t.progress || 0}" onchange="updateTicketProgress('${t.id}', this.value)" class="w-full accent-cyan-400 cursor-pointer">
+                </div>
+            `).join('');
+
+            const pmBox = document.getElementById('plan-subtab-pm');
+            pmBox.innerHTML = state.pmPlans.map(p => `
+                <div class="glass rounded-2xl p-4 flex items-center justify-between gap-3 border border-slate-700/60">
+                    <label class="flex items-start gap-3 cursor-pointer flex-1 min-w-0">
+                        <input type="checkbox" ${p.done ? 'checked' : ''} onchange="togglePM('${p.id}')" class="mt-1 w-4 h-4 accent-cyan-400 rounded">
+                        <div class="min-w-0">
+                            <p class="text-sm font-medium ${p.done ? 'line-through text-slate-500' : 'text-white'}">${p.title}</p>
+                            <p class="text-xs text-slate-400 mt-0.5">${p.category} • รอบ: ${p.freq} • ${p.assignee}</p>
+                        </div>
+                    </label>
+                    <button type="button" onclick="deletePM('${p.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-rose-400"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                </div>
+            `).join('');
+            refreshIcons();
+        }
+
+        function updateTicketProgress(id, val) {
+            const t = state.tickets.find(x => x.id === id);
+            if (!t) return;
+            t.progress = Number(val);
+            if (t.progress === 100) t.status = 'เสร็จสิ้น';
+            else if (t.progress > 0) t.status = 'กำลังดำเนินการ';
+            saveState();
+            renderAll();
+        }
+
+        function openPMModal() {
+            populateSelects();
+            document.getElementById('pm-title').value = '';
+            openModal('pm-modal');
+        }
+
+        function savePM(e) {
+            e.preventDefault();
+            state.pmPlans.unshift({
+                id: `PM-${String(state.pmPlans.length + 1).padStart(3, '0')}`,
+                title: document.getElementById('pm-title').value.trim(),
+                category: document.getElementById('pm-category').value,
+                freq: document.getElementById('pm-freq').value,
+                assignee: document.getElementById('pm-assignee').value,
+                done: false
+            });
+            saveState();
+            closeModal('pm-modal');
+            renderAll();
+            showToast('เพิ่มแผน PM ใหม่เรียบร้อย');
+        }
+
+        function togglePM(id) {
+            const p = state.pmPlans.find(x => x.id === id);
+            if (!p) return;
+            p.done = !p.done;
+            saveState();
+            renderAll();
+        }
+
+        function deletePM(id) {
+            openConfirm('ต้องการลบแผน PM นี้ใช่หรือไม่?', () => {
+                state.pmPlans = state.pmPlans.filter(p => p.id !== id);
+                saveState();
+                renderAll();
+                showToast('ลบแผน PM เรียบร้อย', 'info');
+            });
+        }
+
+        // ==========================================
+        // ADVANCE REQUEST
+        // ==========================================
+        function onRequestAssetChange() {
+            const assetId = document.getElementById('req-asset').value;
+            if (!assetId) return;
+            const a = state.assets.find(x => x.id === assetId);
+            if (a) {
+                document.getElementById('req-category').value = a.category;
+                document.getElementById('req-location').value = a.location;
+            }
+        }
+
+        function handleAdvanceRequest(e) {
+            e.preventDefault();
+            const newId = `MT-2026-${String(state.tickets.length + 1).padStart(3, '0')}`;
+            state.tickets.unshift({
+                id: newId,
+                assetId: document.getElementById('req-asset').value,
+                title: document.getElementById('req-title').value.trim(),
+                category: document.getElementById('req-category').value,
+                location: document.getElementById('req-location').value,
+                priority: document.getElementById('req-priority').value,
+                assignee: document.getElementById('req-assignee').value,
+                date: document.getElementById('req-date').value,
+                status: 'รอดำเนินการ',
+                progress: 0,
+                note: document.getElementById('req-note').value.trim()
+            });
+            saveState();
+            e.target.reset();
+            document.getElementById('req-date').value = new Date().toISOString().split('T')[0];
+            renderAll();
+            showToast(`ส่งคำขอแจ้งซ่อมล่วงหน้า ${newId} สำเร็จ!`);
+            switchView('schedule');
+        }
+
+        // ==========================================
+        // SETTINGS: CATEGORIES / LOCATIONS / TECHS
+        // ==========================================
+        // BACKGROUND STUDIO & MOTION SYSTEM
+        // ==========================================
+        const BG_PRESETS = {
+            slate: 'linear-gradient(135deg, #020617 0%, #0f172a 100%)',
+            aurora: 'linear-gradient(135deg, #0b1026 0%, #1e1b4b 50%, #0f766e 100%)',
+            cyber: 'linear-gradient(135deg, #020617 0%, #172554 55%, #083344 100%)',
+            emerald: 'linear-gradient(135deg, #022c22 0%, #064e3b 50%, #0f172a 100%)',
+            sunset: 'linear-gradient(135deg, #1f1126 0%, #4c1d3d 55%, #7c2d12 100%)',
+            charcoal: 'linear-gradient(135deg, #18181b 0%, #27272a 55%, #09090b 100%)'
+        };
+
+        function applyBackgroundAndMotion() {
+            const bg = state.settings.background || DEFAULT_STATE.settings.background;
+            const bgLayer = document.getElementById('custom-bg-layer');
+            const overlay = document.getElementById('custom-bg-overlay');
+            const orbs = document.getElementById('ambient-orbs-layer');
+
+            if (bgLayer) {
+                if ((bg.mode === 'upload' || bg.mode === 'url') && bg.imageUrl) {
+                    bgLayer.style.backgroundImage = `url("${bg.imageUrl}")`;
+                    bgLayer.style.backgroundColor = '#020617';
+                } else if (bg.mode === 'gradient') {
+                    bgLayer.style.backgroundImage = `linear-gradient(${bg.gradAngle}deg, ${bg.gradC1}, ${bg.gradC2})`;
+                } else {
+                    bgLayer.style.backgroundImage = BG_PRESETS[bg.preset] || BG_PRESETS.slate;
+                }
+                bgLayer.style.filter = bg.blur > 0 ? `blur(${bg.blur}px)` : 'none';
+            }
+            if (overlay) {
+                overlay.style.backgroundColor = `rgba(2, 6, 23, ${Number(bg.dim) / 100})`;
+            }
+            if (orbs) {
+                orbs.style.opacity = bg.orbs ? '1' : '0';
+            }
+
+            // Sync UI controls
+            const dimSlider = document.getElementById('bg-dim-slider');
+            const blurSlider = document.getElementById('bg-blur-slider');
+            const orbsToggle = document.getElementById('bg-orbs-toggle');
+            if (dimSlider) { dimSlider.value = bg.dim; document.getElementById('bg-dim-val').textContent = `${bg.dim}%`; }
+            if (blurSlider) { blurSlider.value = bg.blur; document.getElementById('bg-blur-val').textContent = `${bg.blur}px`; }
+            if (orbsToggle) orbsToggle.checked = !!bg.orbs;
+            const c1 = document.getElementById('bg-grad-c1');
+            const c2 = document.getElementById('bg-grad-c2');
+            const ang = document.getElementById('bg-grad-angle');
+            if (c1) c1.value = bg.gradC1 || '#0f172a';
+            if (c2) c2.value = bg.gradC2 || '#1e1b4b';
+            if (ang) { ang.value = bg.gradAngle || 135; document.getElementById('bg-grad-angle-val').textContent = `${bg.gradAngle || 135}°`; }
+
+            // Motion intensity
+            const m = state.settings.motion || 'dynamic';
+            document.body.setAttribute('data-motion', m);
+            ['dynamic', 'smooth', 'reduced'].forEach(key => {
+                const btn = document.getElementById(`motion-btn-${key}`);
+                if (!btn) return;
+                btn.className = key === m
+                    ? 'py-2 rounded-xl border border-accent bg-accent-soft text-accent font-medium'
+                    : 'py-2 rounded-xl border border-slate-700 bg-slate-800 text-slate-300 hover:text-white';
+            });
+        }
+
+        function selectBgPreset(preset) {
+            state.settings.background.mode = 'preset';
+            state.settings.background.preset = preset;
+            saveState();
+            applyBackgroundAndMotion();
+            showToast(`เปลี่ยนพื้นหลังเป็นโทน ${preset.toUpperCase()}`);
+        }
+
+        function applyCustomGradient() {
+            state.settings.background.mode = 'gradient';
+            state.settings.background.gradC1 = document.getElementById('bg-grad-c1').value;
+            state.settings.background.gradC2 = document.getElementById('bg-grad-c2').value;
+            state.settings.background.gradAngle = Number(document.getElementById('bg-grad-angle').value);
+            saveState();
+            applyBackgroundAndMotion();
+        }
+
+        function handleBgImageUpload(e) {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            if (file.size > 2.5 * 1024 * 1024) {
+                showToast('รูปภาพมีขนาดใหญ่กว่า 2.5MB อาจทำให้พื้นที่จัดเก็บเต็มได้', 'error');
+            }
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                state.settings.background.mode = 'upload';
+                state.settings.background.imageUrl = evt.target.result;
+                saveState();
+                applyBackgroundAndMotion();
+                showToast('อัปโหลดรูปพื้นหลังเรียบร้อยแล้ว');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function applyBgImageUrl() {
+            const url = document.getElementById('bg-url-input').value.trim();
+            if (!url) return showToast('กรุณากรอก URL รูปภาพพื้นหลัง', 'error');
+            state.settings.background.mode = 'url';
+            state.settings.background.imageUrl = url;
+            saveState();
+            applyBackgroundAndMotion();
+            showToast('เปลี่ยนรูปพื้นหลังจาก URL เรียบร้อย');
+        }
+
+        function updateBgEffects() {
+            state.settings.background.dim = Number(document.getElementById('bg-dim-slider').value);
+            state.settings.background.blur = Number(document.getElementById('bg-blur-slider').value);
+            state.settings.background.orbs = document.getElementById('bg-orbs-toggle').checked;
+            saveState();
+            applyBackgroundAndMotion();
+        }
+
+        function setMotionIntensity(level) {
+            state.settings.motion = level;
+            saveState();
+            applyBackgroundAndMotion();
+            showToast(`ปรับระดับ Motion เป็น ${level.toUpperCase()}`);
+        }
+
+        function resetBackgroundSettings() {
+            state.settings.background = JSON.parse(JSON.stringify(DEFAULT_STATE.settings.background));
+            saveState();
+            applyBackgroundAndMotion();
+            showToast('รีเซ็ตพื้นหลังกลับเป็นค่าเริ่มต้น', 'info');
+        }
+
+        function openBackgroundStudioShortcut() {
+            switchView('settings');
+            setTimeout(() => {
+                const el = document.getElementById('settings-bg-studio');
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 120);
+        }
+
+        // Global Click Ripple Micro-Interaction
+        function initGlobalRipple() {
+            document.addEventListener('pointerdown', (e) => {
+                if (document.body.getAttribute('data-motion') === 'reduced') return;
+                const target = e.target.closest('button, .nav-item, .btn-accent');
+                if (!target || target.disabled) return;
+                target.classList.add('ripple-host');
+                const rect = target.getBoundingClientRect();
+                const size = Math.max(rect.width, rect.height);
+                const wave = document.createElement('span');
+                wave.className = 'ripple-wave';
+                wave.style.width = wave.style.height = `${size}px`;
+                wave.style.left = `${e.clientX - rect.left - size / 2}px`;
+                wave.style.top = `${e.clientY - rect.top - size / 2}px`;
+                target.appendChild(wave);
+                setTimeout(() => wave.remove(), 580);
+            });
+        }
+
+        function renderAll() {
+            renderBrandAndLogo();
+            applyBackgroundAndMotion();
+            populateSelects();
+            renderDashboard();
+            renderTickets();
+            renderAssets();
+            renderPlans();
+            renderSettingsLists();
+            refreshIcons();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                loadState();
+                initGlobalRipple();
+                document.querySelectorAll('.nav-item').forEach(btn => {
+                    btn.addEventListener('click', () => switchView(btn.dataset.target));
+                });
+                document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+                    if (typeof confirmCallback === 'function') confirmCallback();
+                    confirmCallback = null;
+                    closeModal('confirm-modal');
+                });
+                document.getElementById('req-date').value = new Date().toISOString().split('T')[0];
+                renderAll();
+            } catch (err) {
+                console.error('Init error:', err);
+            }
+        });
+    </script>
+</body>
+</html>
