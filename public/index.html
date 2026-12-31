@@ -1833,15 +1833,15 @@
                     <td class="py-2.5 px-3 text-slate-300 whitespace-nowrap">${t.assignee}</td>
                     <td class="py-2.5 px-3 text-slate-300 whitespace-nowrap">${t.date}</td>
                     <td class="py-2.5 px-3 text-center">
-                        <select onchange="updateTicketStatus('${t.id}', this.value)" class="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-accent cursor-pointer">
+                        ${cloudRole === 'admin' ? `<select onchange="updateTicketStatus('${t.id}', this.value)" class="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-accent cursor-pointer">
                             <option value="รอดำเนินการ" ${t.status === 'รอดำเนินการ' ? 'selected' : ''}>รอดำเนินการ</option>
                             <option value="กำลังดำเนินการ" ${t.status === 'กำลังดำเนินการ' ? 'selected' : ''}>กำลังดำเนินการ</option>
                             <option value="เสร็จสิ้น" ${t.status === 'เสร็จสิ้น' ? 'selected' : ''}>เสร็จสิ้น</option>
-                        </select>
+                        </select>` : `<span class="text-xs text-slate-300">${t.status}</span>`}
                     </td>
                     <td class="py-2.5 px-3 text-center whitespace-nowrap">
-                        <button type="button" onclick="openTicketModal('${t.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 mr-1" title="แก้ไข"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                        <button type="button" onclick="deleteTicket('${t.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-rose-400" title="ลบ"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                        ${cloudRole === 'admin' ? `<button type="button" onclick="openTicketModal('${t.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 mr-1" title="แก้ไข"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                        <button type="button" onclick="deleteTicket('${t.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-rose-400" title="ลบ"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
                     </td>
                 </tr>`;
             }).join('');
@@ -1999,10 +1999,10 @@
                         <span class="px-2 py-0.5 rounded-full text-xs bg-slate-800 text-slate-200 border border-slate-700">${repairCount} ครั้ง</span>
                     </td>
                     <td class="py-2.5 px-3 text-center whitespace-nowrap">
-                        <button type="button" onclick="openTransferModal('${a.id}')" class="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-xs mr-1" title="ย้ายจุด">ย้ายจุด</button>
+                        ${cloudRole === 'admin' ? `<button type="button" onclick="openTransferModal('${a.id}')" class="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-xs mr-1" title="ย้ายจุด">ย้ายจุด</button>
                         <button type="button" onclick="openHistoryModal('${a.id}')" class="px-2 py-1 rounded-lg bg-violet-500/15 hover:bg-violet-500/25 text-violet-300 text-xs mr-1" title="ดูประวัติ">ประวัติ</button>
-                        <button type="button" onclick="openAssetModal('${a.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 mr-1" title="แก้ไข"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                        <button type="button" onclick="deleteAsset('${a.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-rose-400" title="ลบ"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                        ${cloudRole === 'admin' ? `<button type="button" onclick="openAssetModal('${a.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 mr-1" title="แก้ไข"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                        <button type="button" onclick="deleteAsset('${a.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-rose-400" title="ลบ"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
                     </td>
                 </tr>`;
             }).join('');
@@ -2436,7 +2436,7 @@
                         </div>
                         <span class="text-xs font-bold text-accent">${t.progress || 0}%</span>
                     </div>
-                    <input type="range" min="0" max="100" step="5" value="${t.progress || 0}" onchange="updateTicketProgress('${t.id}', this.value)" class="w-full accent-cyan-400 cursor-pointer">
+                    ${cloudRole === 'admin' ? `<input type="range" min="0" max="100" step="5" value="${t.progress || 0}" onchange="updateTicketProgress('${t.id}', this.value)" class="w-full accent-cyan-400 cursor-pointer">` : `<div class="h-2 rounded bg-slate-700 overflow-hidden"><div class="h-full bg-cyan-400" style="width:${Number(t.progress)||0}%"></div></div>`}
                 </div>
             `).join('');
 
@@ -2444,13 +2444,13 @@
             pmBox.innerHTML = state.pmPlans.map(p => `
                 <div class="glass rounded-2xl p-4 flex items-center justify-between gap-3 border border-slate-700/60">
                     <label class="flex items-start gap-3 cursor-pointer flex-1 min-w-0">
-                        <input type="checkbox" ${p.done ? 'checked' : ''} onchange="togglePM('${p.id}')" class="mt-1 w-4 h-4 accent-cyan-400 rounded">
+                        ${cloudRole === 'admin' ? `<input type="checkbox" ${p.done ? 'checked' : ''} onchange="togglePM('${p.id}')" class="mt-1 w-4 h-4 accent-cyan-400 rounded">` : `<span class="mt-1 text-xs text-slate-400">${p.done ? 'เสร็จแล้ว' : 'รอดำเนินการ'}</span>`}
                         <div class="min-w-0">
                             <p class="text-sm font-medium ${p.done ? 'line-through text-slate-500' : 'text-white'}">${p.title}</p>
                             <p class="text-xs text-slate-400 mt-0.5">${p.category} • รอบ: ${p.freq} • ${p.assignee}</p>
                         </div>
                     </label>
-                    <button type="button" onclick="deletePM('${p.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-rose-400"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                    ${cloudRole === 'admin' ? `<button type="button" onclick="deletePM('${p.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-rose-400"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
                 </div>
             `).join('');
             refreshIcons();
