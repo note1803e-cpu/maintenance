@@ -1858,6 +1858,7 @@
         }
 
         function updateTicketStatus(id, status) {
+            if (cloudRole !== 'admin') return showToast('คุณไม่มีสิทธิ์แก้ไขรายการเดิม', 'error');
             const t = state.tickets.find(x => x.id === id);
             if (!t) return;
             t.status = status;
@@ -1868,6 +1869,7 @@
         }
 
         function openTicketModal(id = null) {
+            if (id && cloudRole !== 'admin') return showToast('คุณไม่มีสิทธิ์แก้ไขรายการเดิม', 'error');
             populateSelects();
             document.getElementById('ticket-edit-id').value = id || '';
             const today = new Date().toISOString().split('T')[0];
@@ -1897,6 +1899,7 @@
         }
 
         function saveTicket(e) {
+            if (document.getElementById('ticket-edit-id').value && cloudRole !== 'admin') { e.preventDefault(); return showToast('คุณไม่มีสิทธิ์แก้ไขรายการเดิม', 'error'); }
             e.preventDefault();
             const editId = document.getElementById('ticket-edit-id').value;
             const payload = {
@@ -1926,6 +1929,7 @@
         }
 
         function deleteTicket(id) {
+            if (cloudRole !== 'admin') return showToast('คุณไม่มีสิทธิ์ลบรายการ', 'error');
             openConfirm(`ต้องการลบงานซ่อมรหัส ${id} ใช่หรือไม่?`, () => {
                 state.tickets = state.tickets.filter(t => t.id !== id);
                 saveState();
@@ -2015,6 +2019,7 @@
         }
 
         function openAssetModal(id = null) {
+            if (id && cloudRole !== 'admin') return showToast('คุณไม่มีสิทธิ์แก้ไขทรัพย์สินเดิม', 'error');
             populateSelects();
             document.getElementById('asset-edit-id').value = id || '';
             if (id) {
@@ -2039,6 +2044,7 @@
         }
 
         function saveAsset(e) {
+            if (document.getElementById('asset-edit-id').value && cloudRole !== 'admin') { e.preventDefault(); return showToast('คุณไม่มีสิทธิ์แก้ไขทรัพย์สินเดิม', 'error'); }
             e.preventDefault();
             const editId = document.getElementById('asset-edit-id').value;
             const today = new Date().toISOString().split('T')[0];
@@ -2078,6 +2084,7 @@
         }
 
         function deleteAsset(id) {
+            if (cloudRole !== 'admin') return showToast('คุณไม่มีสิทธิ์ลบทรัพย์สิน', 'error');
             openConfirm(`ต้องการลบทรัพย์สินรหัส ${id} ใช่หรือไม่?`, () => {
                 state.assets = state.assets.filter(a => a.id !== id);
                 saveState();
@@ -2087,6 +2094,7 @@
         }
 
         function openTransferModal(id) {
+            if (cloudRole !== 'admin') return showToast('คุณไม่มีสิทธิ์ย้ายทรัพย์สิน', 'error');
             populateSelects();
             const a = state.assets.find(x => x.id === id);
             if (!a) return;
@@ -2099,6 +2107,7 @@
         }
 
         function confirmTransferAsset(e) {
+            if (cloudRole !== 'admin') { e.preventDefault(); return showToast('คุณไม่มีสิทธิ์ย้ายทรัพย์สิน', 'error'); }
             e.preventDefault();
             const id = document.getElementById('tr-asset-id').value;
             const a = state.assets.find(x => x.id === id);
@@ -2448,6 +2457,7 @@
         }
 
         function updateTicketProgress(id, val) {
+            if (cloudRole !== 'admin') return showToast('คุณไม่มีสิทธิ์แก้ไขความคืบหน้า', 'error');
             const t = state.tickets.find(x => x.id === id);
             if (!t) return;
             t.progress = Number(val);
@@ -2480,6 +2490,7 @@
         }
 
         function togglePM(id) {
+            if (cloudRole !== 'admin') return showToast('คุณไม่มีสิทธิ์แก้ไขแผน PM', 'error');
             const p = state.pmPlans.find(x => x.id === id);
             if (!p) return;
             p.done = !p.done;
@@ -2488,6 +2499,7 @@
         }
 
         function deletePM(id) {
+            if (cloudRole !== 'admin') return showToast('คุณไม่มีสิทธิ์ลบแผน PM', 'error');
             openConfirm('ต้องการลบแผน PM นี้ใช่หรือไม่?', () => {
                 state.pmPlans = state.pmPlans.filter(p => p.id !== id);
                 saveState();
