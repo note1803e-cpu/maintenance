@@ -113,6 +113,12 @@ async function routeApi(request, env, url) {
     } catch(e) { return new Response('Hub authentication service unavailable',{status:503}); }
   }
   const user=await getSession(request,env); if(!user) return json({error:'ต้องเข้าสู่ระบบผ่าน Hub ก่อนใช้งาน'},401);
+  const fileMatch=url.pathname.match(/^\\/api\\/file\\/(uploads\\/[A-Za-z0-9._-]+)$/);
+  if(fileMatch&&method==='GET') {
+    const object=await env.BUCKET.get(fileMatch[1]);
+    if(!object) return json({error:'File not found'},404);
+    return new Response(object.body,{headers:{'Content-Type':object.httpMetadata?.contentType||'application/octet-stream','Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'}});
+  }
   if(url.pathname==='/api/state'&&method==='GET') { const data=await readState(env); return json({...data,role:user.role,user:{id:user.user_id,email:user.email,display_name:user.display_name}}); }
   if(url.pathname==='/api/state'&&method==='PUT') {
     if(user.role!=='admin') return json({error:'เฉพาะ Admin เท่านั้นที่แก้ไขข้อมูลและการตั้งค่าได้'},403);
