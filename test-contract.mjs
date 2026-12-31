@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
-import { spawnSync } from 'node:child_process';
 
 const worker = readFileSync('worker.js', 'utf8');
 const html = readFileSync('public/index.html', 'utf8');
@@ -26,7 +25,9 @@ const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
   .map(m => m[1]).filter(s => s.trim());
 assert.ok(scripts.length > 0, 'inline scripts must exist');
 for (const [i, source] of scripts.entries()) {
-  const check = spawnSync(process.execPath, ['--check', '--input-type=commonjs'], { input: source, encoding: 'utf8' });
-  assert.equal(check.status, 0, `inline script ${i + 1} syntax error:\n${check.stderr || check.stdout}`);
+  try { new Function(source); }
+  catch (error) { assert.fail(`inline script ${i + 1} syntax error: ${error.message}`); }
 }
-console.log(JSON.stringify({ passed: true, inlineScripts: scripts.length, checks: 14 }, null, 2));
+try { new Function(worker.replace('export default {', 'const worker = {')); }
+catch (error) { assert.fail(`Worker module syntax error: ${error.message}`); }
+console.log(JSON.stringify({ passed: true, inlineScripts: scripts.length, checks: 15 }, null, 2));
