@@ -179,6 +179,8 @@ export default {
       try { return await routeApi(request,env,url); } catch(e) { return json({error:'Internal server error'},500); }
     }
     if(url.pathname==='/logout') return Response.redirect(url.origin+'/',303);
-    return env.ASSETS.fetch(request);
+    const site = await env.BUCKET.get('__maintenance_site/index.html');
+    if (!site) return new Response('Maintenance UI asset is missing', { status: 503 });
+    return new Response(site.body, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } });
   }
 };
