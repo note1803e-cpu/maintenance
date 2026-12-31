@@ -59,6 +59,16 @@ async function writeStateCAS(env, next, expectedUpdatedAt) {
   const result = await env.DB.prepare(`UPDATE app_state SET state_json=?,updated_at=strftime('%Y-%m-%d %H:%M:%f','now') WHERE id='main' AND updated_at=?`).bind(JSON.stringify(next), expectedUpdatedAt).run();
   return Number(result.meta?.changes || 0) === 1;
 }
+async function mutateStateCAS(env, transform) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const current = await readState(env);
+    const next = await transform(current.state);
+    if (await writeStateCAS(env, next, current.updatedAt)) {
+      return { state: next, previousUpdatedAt: current.updatedAt };
+    }
+  }
+  throw new Error('ข้อมูลมีการเปลี่ยนแปลงพร้อมกัน กรุณาลองอีกครั้ง');
+}
 async function appendRecord(env, user, collection, item) {
   if (!['tickets','assets','pmPlans'].includes(collection)) throw new Error('Collection is not allowed for user-created records');
   if (!item || typeof item !== 'object' || Array.isArray(item) || !String(item.id || '').trim() || JSON.stringify(item).length > 50000) throw new Error('Invalid record or record too large');
@@ -107,17 +117,21 @@ async function routeApi(request, env, url) {
   if(url.pathname==='/api/state'&&method==='PUT') {
     if(user.role!=='admin') return json({error:'เฉพาะ Admin เท่านั้นที่แก้ไขข้อมูลและการตั้งค่าได้'},403);
     const body=await request.json().catch(()=>null); if(!body?.state || JSON.stringify(body.state).length > 1500000) return json({error:'Invalid state payload or state exceeds 1.5 MB'},400);
-    const next=mergeState(body.state); const current=await readState(env);
-    for (const collection of ['tickets','assets','pmPlans']) {
-      const oldById = new Map((current.state[collection] || []).map(item => [String(item.id), item]));
-      next[collection] = next[collection].map(item => {
-        const old = oldById.get(String(item.id));
-        if (old) return { ...item, created_by: old.created_by || null, created_by_email: old.created_by_email || null, created_at: old.created_at || null };
-        return { ...item, created_by: user.user_id, created_by_email: user.email, created_at: new Date().toISOString() };
-      });
-    }
-    const result=await env.DB.prepare(`UPDATE app_state SET state_json=?,updated_at=CURRENT_TIMESTAMP WHERE id='main'`).bind(JSON.stringify(next)).run();
-    await audit(env,user,'state.update',null,null,{previousUpdatedAt:current.updatedAt}); return json({ok:true,updatedAt:new Date().toISOString()});
+    const nextInput=mergeState(body.state);
+    let previousUpdatedAt = null;
+    await mutateStateCAS(env, current => {
+      const next = mergeState(nextInput);
+      for (const collection of ['tickets','assets','pmPlans']) {
+        const oldById = new Map((current[collection] || []).map(item => [String(item.id), item]));
+        next[collection] = next[collection].map(item => {
+          const old = oldById.get(String(item.id));
+          if (old) return { ...item, created_by: old.created_by || null, created_by_email: old.created_by_email || null, created_at: old.created_at || null };
+          return { ...item, created_by: user.user_id, created_by_email: user.email, created_at: new Date().toISOString() };
+        });
+      }
+      return next;
+    }).then(result => { previousUpdatedAt = result.previousUpdatedAt; });
+    await audit(env,user,'state.update',null,null,{previousUpdatedAt}); return json({ok:true,updatedAt:new Date().toISOString()});
   }
   const addMatch=url.pathname.match(/^\/api\/records\/(tickets|assets|pmPlans)$/);
   if(addMatch&&method==='POST') {
@@ -126,11 +140,17 @@ async function routeApi(request, env, url) {
   const recordMatch=url.pathname.match(/^\/api\/records\/(tickets|assets|pmPlans)\/([^/]+)$/);
   if(recordMatch&&(method==='PUT'||method==='DELETE')) {
     if(user.role!=='admin') return json({error:'User มีสิทธิ์เพิ่มข้อมูลใหม่เท่านั้น'},403);
-    const [,collection,id]=recordMatch; const current=await readState(env); let list=current.state[collection];
-    if(method==='DELETE') list=list.filter(x=>String(x.id)!==decodeURIComponent(id));
-    else { const body=await request.json().catch(()=>null); if(!body?.item) return json({error:'Invalid record'},400); list=list.map(x=>String(x.id)===decodeURIComponent(id)?body.item:x); }
-    const next={...current.state,[collection]:list}; await env.DB.prepare(`UPDATE app_state SET state_json=?,updated_at=CURRENT_TIMESTAMP WHERE id='main'`).bind(JSON.stringify(next)).run();
-    await audit(env,user,method==='DELETE'?'record.delete':'record.update',collection,decodeURIComponent(id)); return json({ok:true});
+    const [,collection,id]=recordMatch; const recordId=decodeURIComponent(id);
+    const body=method==='PUT'?await request.json().catch(()=>null):null;
+    if(method==='PUT'&&!body?.item) return json({error:'Invalid record'},400);
+    await mutateStateCAS(env, current => {
+      const list=current[collection] || [];
+      const nextList=method==='DELETE'
+        ? list.filter(x=>String(x.id)!==recordId)
+        : list.map(x=>String(x.id)===recordId?{...body.item,created_by:x.created_by,created_by_email:x.created_by_email,created_at:x.created_at}:x);
+      return {...current,[collection]:nextList};
+    });
+    await audit(env,user,method==='DELETE'?'record.delete':'record.update',collection,recordId); return json({ok:true});
   }
   if(url.pathname==='/api/backup'&&method==='POST') {
     if(user.role!=='admin') return json({error:'เฉพาะ Admin เท่านั้นที่สำรองข้อมูลได้'},403);
@@ -147,7 +167,8 @@ async function routeApi(request, env, url) {
     if(user.role!=='admin') return json({error:'เฉพาะ Admin เท่านั้นที่กู้คืนข้อมูลได้'},403);
     const row=await env.DB.prepare(`SELECT object_key FROM app_backups WHERE id=?`).bind(restore[1]).first(); if(!row) return json({error:'Backup not found'},404);
     const obj=await env.BUCKET.get(row.object_key); if(!obj) return json({error:'Backup file missing'},404);
-    const payload=await obj.json(); const next=mergeState(payload.state); await env.DB.prepare(`UPDATE app_state SET state_json=?,updated_at=CURRENT_TIMESTAMP WHERE id='main'`).bind(JSON.stringify(next)).run(); await audit(env,user,'backup.restore',null,restore[1]); return json({ok:true});
+    const payload=await obj.json(); if(payload?.format!=='maintenance-v2-backup'||!payload.state) return json({error:'Invalid backup file'},400);
+    const next=mergeState(payload.state); await mutateStateCAS(env,()=>next); await audit(env,user,'backup.restore',null,restore[1]); return json({ok:true});
   }
   return json({error:'Not found'},404);
 }
