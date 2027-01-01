@@ -8,6 +8,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
     <!-- SheetJS for Excel (.xlsx, .xls) / CSV Import & Template Download -->
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <!-- Google Font: Noto Sans Thai -->
@@ -347,6 +348,7 @@
                     <i data-lucide="table-2" class="w-4 h-4 shrink-0"></i>
                     <span id="nav-label-schedule" class="truncate">ตารางซ่อมบำรุง</span>
                 </button>
+                <button type="button" data-target="stock" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium"><i data-lucide="package" class="w-4 h-4 shrink-0"></i><span class="truncate">คลังอะไหล่ / สต๊อก</span></button>
                 <button type="button" data-target="assets" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium">
                     <i data-lucide="boxes" class="w-4 h-4 shrink-0"></i>
                     <span id="nav-label-assets" class="truncate">ทะเบียนทรัพย์สิน</span>
@@ -602,6 +604,8 @@
                         </div>
                     </div>
                 </section>
+
+                <section id="view-stock" class="view-section space-y-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><h3 class="text-lg font-bold text-white">คลังอะไหล่และวัสดุ</h3><p class="text-xs text-slate-400 mt-1">สแกนบาร์โค้ด ค้นหา รับเข้า และตรวจสอบยอดคงเหลือ</p></div><div class="flex gap-2"><button type="button" onclick="startCodeScanner()" class="px-3 py-2 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs">สแกนบาร์โค้ด</button><button id="stock-add-btn" type="button" onclick="openStockItemForm()" class="btn-accent px-3 py-2 rounded-xl text-xs">เพิ่มสินค้า</button></div></div><div class="glass rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3"><input id="stock-search" oninput="renderStock()" placeholder="ค้นหารหัส ชื่อ หรือบาร์โค้ด" class="px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white"><div class="text-xs text-slate-400 self-center">รายการสินค้า: <b id="stock-count" class="text-white">0</b></div><div class="text-xs text-slate-400 self-center">ต่ำกว่าจุดสั่งซื้อ: <b id="stock-low" class="text-amber-300">0</b></div></div><div class="glass rounded-2xl overflow-hidden"><div class="overflow-x-auto"><table class="w-full text-left text-xs min-w-[720px]"><thead class="bg-slate-900/80 text-slate-400"><tr><th class="p-3">รหัส / บาร์โค้ด</th><th class="p-3">ชื่อสินค้า</th><th class="p-3">หมวดหมู่</th><th class="p-3 text-right">คงเหลือ</th><th class="p-3">จุดสั่งซื้อ</th><th class="p-3">จัดการ</th></tr></thead><tbody id="stock-table-body"></tbody></table></div></div><div class="glass rounded-2xl p-4"><h4 class="font-semibold text-white text-sm mb-3">ประวัติการเคลื่อนไหวล่าสุด</h4><div id="stock-movements" class="space-y-2 text-xs text-slate-300"></div></div></section>
 
                 <!-- 4. VIEW: REPAIR PLANS & PM -->
                 <section id="view-plans" class="view-section space-y-5">
@@ -957,6 +961,7 @@
                         <input type="date" id="t-date" required class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
                     </div>
                 </div>
+                <div class="rounded-xl border border-slate-700 bg-slate-900/50 p-3 space-y-2"><div class="flex items-center justify-between"><label class="text-xs font-semibold text-slate-200">อะไหล่ที่ใช้จากสต๊อก</label><button type="button" onclick="addTicketMaterialRow()" class="text-xs text-accent">+ เพิ่มอะไหล่</button></div><div id="ticket-material-rows" class="space-y-2"></div><p class="text-[10px] text-slate-400">ระบบตัดยอดเมื่อบันทึกงานซ่อมสำเร็จ และไม่บันทึกหากยอดคงเหลือไม่พอ</p></div>
                 <div>
                     <label class="block text-xs text-slate-300 mb-1">ความคืบหน้า (%): <span id="t-progress-val" class="text-accent font-bold">0%</span></label>
                     <input type="range" id="t-progress" min="0" max="100" step="5" value="0" oninput="document.getElementById('t-progress-val').textContent=this.value+'%'" class="w-full accent-cyan-400">
@@ -1348,6 +1353,8 @@
                     ]
                 }
             ],
+            stockItems: [],
+            stockMovements: [],
             tickets: [
                 {
                     id: 'MT-2026-001',
@@ -1410,7 +1417,7 @@
             merged.settings = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE.settings)), remote?.settings || {});
             merged.settings.background = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE.settings.background)), remote?.settings?.background || {});
             merged.settings.menuLabels = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE.settings.menuLabels)), remote?.settings?.menuLabels || {});
-            for (const key of ['categories','locations','technicians','assets','tickets','pmPlans']) {
+            for (const key of ['categories','locations','technicians','assets','tickets','pmPlans','stockItems','stockMovements']) {
                 if (!Array.isArray(merged[key])) merged[key] = JSON.parse(JSON.stringify(DEFAULT_STATE[key] || []));
             }
             return merged;
@@ -1888,9 +1895,12 @@
                 document.getElementById('t-progress').value = t.progress || 0;
                 document.getElementById('t-progress-val').textContent = `${t.progress || 0}%`;
                 document.getElementById('t-note').value = t.note || '';
+                document.getElementById('ticket-material-rows').innerHTML = '';
+                (t.materials||[]).forEach(m=>addTicketMaterialRow(m.itemId,m.quantity));
             } else {
                 document.getElementById('ticket-modal-title').textContent = 'เพิ่มงานซ่อมบำรุงใหม่';
                 document.getElementById('ticket-form').reset();
+                document.getElementById('ticket-material-rows').innerHTML = '';
                 document.getElementById('t-date').value = today;
                 document.getElementById('t-progress').value = 0;
                 document.getElementById('t-progress-val').textContent = '0%';
@@ -1898,37 +1908,15 @@
             openModal('ticket-modal');
         }
 
-        function saveTicket(e) {
-            if (document.getElementById('ticket-edit-id').value && cloudRole !== 'admin') { e.preventDefault(); return showToast('คุณไม่มีสิทธิ์แก้ไขรายการเดิม', 'error'); }
-            e.preventDefault();
-            const editId = document.getElementById('ticket-edit-id').value;
-            const payload = {
-                assetId: document.getElementById('t-asset').value,
-                title: document.getElementById('t-title').value.trim(),
-                category: document.getElementById('t-category').value,
-                location: document.getElementById('t-location').value,
-                priority: document.getElementById('t-priority').value,
-                status: document.getElementById('t-status').value,
-                assignee: document.getElementById('t-assignee').value,
-                date: document.getElementById('t-date').value,
-                progress: Number(document.getElementById('t-progress').value),
-                note: document.getElementById('t-note').value.trim()
-            };
-            if (editId) {
-                const idx = state.tickets.findIndex(x => x.id === editId);
-                if (idx >= 0) state.tickets[idx] = { ...state.tickets[idx], ...payload };
-                showToast(`แก้ไขงาน ${editId} สำเร็จ`);
-            } else {
-                const newId = `MT-2026-${String(state.tickets.length + 1).padStart(3, '0')}`;
-                state.tickets.unshift({ id: newId, ...payload });
-                showToast(`เพิ่มงานซ่อม ${newId} สำเร็จ`);
-            }
-            saveState();
-            closeModal('ticket-modal');
-            renderAll();
+        async function saveTicket(e) {
+            if(document.getElementById('ticket-edit-id').value&&cloudRole!=='admin'){e.preventDefault();return showToast('คุณไม่มีสิทธิ์แก้ไขรายการเดิม','error')}
+            e.preventDefault();const editId=document.getElementById('ticket-edit-id').value;
+            const payload={assetId:document.getElementById('t-asset').value,title:document.getElementById('t-title').value.trim(),category:document.getElementById('t-category').value,location:document.getElementById('t-location').value,priority:document.getElementById('t-priority').value,status:document.getElementById('t-status').value,assignee:document.getElementById('t-assignee').value,date:document.getElementById('t-date').value,progress:Number(document.getElementById('t-progress').value),note:document.getElementById('t-note').value.trim()};
+            const materials=readTicketMaterials();if(materials.some(m=>!Number.isInteger(m.quantity)||m.quantity<=0))return showToast('จำนวนอะไหล่ต้องเป็นจำนวนเต็มมากกว่า 0','error');
+            try{if(editId){const i=state.tickets.findIndex(x=>x.id===editId);if(i>=0)state.tickets[i]={...state.tickets[i],...payload};saveState()}else{const id='MT-'+new Date().getFullYear()+'-'+String(Date.now()).slice(-6),r=await fetch('/api/tickets/with-stock',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket:{id,...payload},materials})}),d=await r.json();if(!r.ok)throw Error(d.error);await fetchCloudState()}closeModal('ticket-modal');renderAll();showToast('บันทึกงานซ่อมเรียบร้อย')}catch(e){showToast(e.message||'บันทึกไม่สำเร็จ','error')}
         }
 
-        function deleteTicket(id) {
+                function deleteTicket(id) {
             if (cloudRole !== 'admin') return showToast('คุณไม่มีสิทธิ์ลบรายการ', 'error');
             openConfirm(`ต้องการลบงานซ่อมรหัส ${id} ใช่หรือไม่?`, () => {
                 state.tickets = state.tickets.filter(t => t.id !== id);
@@ -1950,6 +1938,14 @@
             showToast('ส่งออกตารางซ่อมบำรุง CSV สำเร็จ');
         }
 
+        function renderStock(){const q=(document.getElementById('stock-search')?.value||'').toLowerCase(),items=(state.stockItems||[]).filter(x=>[x.id,x.name,x.barcode,x.category].join(' ').toLowerCase().includes(q)),body=document.getElementById('stock-table-body');if(!body)return;document.getElementById('stock-count').textContent=(state.stockItems||[]).length;document.getElementById('stock-low').textContent=(state.stockItems||[]).filter(x=>Number(x.quantity||0)<=Number(x.minStock||0)).length;body.innerHTML=items.length?items.map(x=>'<tr class="border-t border-slate-800"><td class="p-3"><b class="text-accent">'+x.id+'</b><div class="text-slate-500">'+(x.barcode||'-')+'</div></td><td class="p-3 text-white">'+x.name+'<div class="text-slate-500">'+(x.unit||'')+'</div></td><td class="p-3">'+(x.category||'-')+'</td><td class="p-3 text-right font-bold">'+Number(x.quantity||0)+'</td><td class="p-3">'+Number(x.minStock||0)+'</td><td class="p-3">'+(cloudRole==='admin'?'<button onclick="moveStock(\''+x.id+'\',\'receive\')" class="text-emerald-300 mr-2">รับเข้า</button><button onclick="moveStock(\''+x.id+'\',\'issue\')" class="text-amber-300">เบิกออก</button>':'-')+'</td></tr>').join(''):'<tr><td colspan="6" class="p-8 text-center text-slate-400">ยังไม่มีสินค้าในสต๊อก</td></tr>';document.getElementById('stock-movements').innerHTML=(state.stockMovements||[]).slice(-10).reverse().map(m=>'<p class="border-b border-slate-800 py-1">'+m.at+' · '+m.itemId+' · '+m.type+' '+m.quantity+' · คงเหลือ '+m.balance+'</p>').join('')||'ยังไม่มีประวัติ';}
+        async function openStockItemForm(){if(cloudRole!=='admin')return showToast('เฉพาะ Admin เท่านั้น','error');const id=prompt('รหัสสินค้า');if(!id)return;const name=prompt('ชื่อสินค้า');if(!name)return;const barcode=prompt('บาร์โค้ด (เว้นว่างได้)')||'',unit=prompt('หน่วยนับ','ชิ้น')||'ชิ้น',quantity=Number(prompt('จำนวนเริ่มต้น','0')),minStock=Number(prompt('จุดสั่งซื้อขั้นต่ำ','0'));if(!Number.isFinite(quantity)||quantity<0||!Number.isFinite(minStock)||minStock<0)return showToast('จำนวนไม่ถูกต้อง','error');try{const r=await fetch('/api/stock/items',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({item:{id,name,barcode,unit,quantity,minStock}})}),d=await r.json();if(!r.ok)throw Error(d.error);await fetchCloudState();renderAll();showToast('เพิ่มสินค้าแล้ว')}catch(e){showToast(e.message,'error')}}
+        async function moveStock(itemId,type){if(cloudRole!=='admin')return;const raw=prompt('จำนวน','1');if(raw===null)return;const quantity=Number(raw);if(!Number.isInteger(quantity)||quantity<=0)return showToast('ระบุจำนวนเต็มมากกว่า 0','error');try{const r=await fetch('/api/stock/move',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({itemId,type,quantity})}),d=await r.json();if(!r.ok)throw Error(d.error);await fetchCloudState();renderAll();showToast('ปรับยอดสต๊อกแล้ว')}catch(e){showToast(e.message,'error')}}
+        function addTicketMaterialRow(itemId='',quantity=1){const host=document.getElementById('ticket-material-rows');if(!host)return;const row=document.createElement('div');row.className='grid grid-cols-[1fr_70px_30px] gap-2';row.innerHTML='<select class="material-item min-w-0 px-2 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"><option value="">เลือกอะไหล่</option>'+(state.stockItems||[]).map(x=>'<option value="'+x.id+'">'+x.id+' · '+x.name+' (เหลือ '+x.quantity+')</option>').join('')+'</select><input class="material-qty px-2 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" type="number" min="1" step="1" value="'+quantity+'"><button type="button" class="rounded-lg bg-slate-800">×</button>';row.querySelector('select').value=itemId;row.querySelector('button').onclick=()=>row.remove();host.appendChild(row)}
+        function readTicketMaterials(){return [...document.querySelectorAll('#ticket-material-rows .grid')].map(r=>({itemId:r.querySelector('select').value,quantity:Number(r.querySelector('input').value)})).filter(x=>x.itemId)}
+        async function startCodeScanner(){if(!('BarcodeDetector'in window)||!navigator.mediaDevices?.getUserMedia)return showToast('เบราว์เซอร์ไม่รองรับการสแกนผ่านกล้อง กรุณาค้นหาด้วยรหัส','info');try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}}),v=document.createElement('video');v.autoplay=true;v.playsInline=true;v.srcObject=stream;const d=new BarcodeDetector({formats:['code_128','code_39','ean_13','ean_8','upc_a','upc_e']});const box=document.createElement('div');box.className='fixed inset-0 z-[100] bg-black flex flex-col items-center p-4';box.innerHTML='<button class="self-end text-white p-3" id="scan-close">ปิด</button>';document.body.appendChild(box);box.appendChild(v);let stop=false;const close=()=>{stop=true;stream.getTracks().forEach(t=>t.stop());box.remove()};box.querySelector('button').onclick=close;const loop=async()=>{if(stop)return;try{const found=await d.detect(v);if(found.length){const val=found[0].rawValue;close();const input=document.getElementById('stock-search');input.value=val;renderStock();showToast('อ่านบาร์โค้ด '+val)}}catch(e){}requestAnimationFrame(loop)};v.onloadedmetadata=()=>{v.play();requestAnimationFrame(loop)}}catch(e){showToast('เปิดกล้องไม่ได้: '+e.message,'error')}}
+        function printAssetQR(id){const a=state.assets.find(x=>x.id===id);if(!a)return;const w=window.open('','_blank');if(!w)return showToast('กรุณาอนุญาต Pop-up','error');const payload='MAINT-ASSET:'+id;w.document.write('<html><body style="font-family:Arial;text-align:center"><h2>'+id+'</h2><p>'+a.name+'</p><div id="qr"></div><script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"><\\/script><script>new QRCode(document.getElementById("qr"),{text:'+JSON.stringify(payload)+',width:220,height:220});window.onload=()=>setTimeout(()=>window.print(),500);<\\/script></body></html>');w.document.close()}
+        
         // ==========================================
         // ASSETS REGISTRY, TRANSFER, HISTORY, EXCEL
         // ==========================================
@@ -2703,6 +2699,7 @@
             renderDashboard();
             renderTickets();
             renderAssets();
+            renderStock();
             renderPlans();
             renderSettingsLists();
             refreshIcons();
