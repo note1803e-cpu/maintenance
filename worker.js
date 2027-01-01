@@ -174,6 +174,114 @@ async function routeApi(request, env, url) {
       return json({ok:true,item:result.state.stockItems.find(x=>String(x.id)===itemId)});
     } catch(e) { return json({error:e.message||'ปรับยอดสต๊อกไม่สำเร็จ'},400); }
   }
+  if(url.pathname==='/api/tickets'&&method==='POST') {
+    const body=await request.json().catch(()=>null), ticket=body?.ticket, materials=Array.isArray(body?.materials)?body.materials:[];
+    if(!ticket||typeof ticket!=='object'||!String(ticket.id||'').trim()) return json({error:'ข้อมูลใบงานซ่อมไม่ถูกต้อง'},400);
+    if(materials.length>100) return json({error:'รายการอะไหล่มากเกินไป'},400);
+    try {
+      const result=await mutateStateCAS(env,current=>{
+        if((current.tickets||[]).some(x=>String(x.id)===String(ticket.id))) throw new Error('รหัสงานซ่อมซ้ำ กรุณาลองบันทึกอีกครั้ง');
+        const totals=new Map();
+        for(const m of materials){const id=String(m.itemId||''),q=Number(m.quantity);if(!id||!Number.isInteger(q)||q<=0)throw new Error('จำนวนอะไหล่ต้องเป็นจำนวนเต็มมากกว่า 0');totals.set(id,(totals.get(id)||0)+q);}
+        for(const id of totals.keys()) if(!(current.stockItems||[]).some(x=>String(x.id)===id)) throw new Error('ไม่พบอะไหล่ '+id);
+        const safeTicket={...ticket,requestedMaterials:[...totals].map(([itemId,quantity])=>({itemId,quantity})),usedMaterials:[],created_by:user.user_id||user.id,created_by_email:user.email,created_at:new Date().toISOString()};
+        return {...current,tickets:[safeTicket,...(current.tickets||[])]};
+      });
+      await audit(env,user,'repair.create','tickets',String(ticket.id),{requestedMaterials:materials});
+      return json({ok:true,ticket:result.state.tickets.find(x=>String(x.id)===String(ticket.id))},201);
+    } catch(e) { return json({error:e.message||'บันทึกงานซ่อมไม่สำเร็จ'},400); }
+  }
+  const consumeMatch=url.pathname.match(new RegExp('^/api/tickets/([^/]+)/materials/consume
+    const body=await request.json().catch(()=>null), ticket=body?.ticket, materials=Array.isArray(body?.materials)?body.materials:[];
+    if(!ticket||typeof ticket!=='object'||!String(ticket.id||'').trim()) return json({error:'ข้อมูลใบงานซ่อมไม่ถูกต้อง'},400);
+    if(materials.length>100) return json({error:'รายการอะไหล่มากเกินไป'},400);
+    try {
+      const result=await mutateStateCAS(env,current=>{
+        const tickets=[...(current.tickets||[])], items=[...(current.stockItems||[])], movements=[...(current.stockMovements||[])];
+        if(tickets.some(x=>String(x.id)===String(ticket.id))) throw new Error('รหัสงานซ่อมซ้ำ กรุณาลองบันทึกอีกครั้ง');
+        const totals=new Map();
+        for(const m of materials){const id=String(m.itemId||''),q=Number(m.quantity);if(!id||!Number.isInteger(q)||q<=0)throw new Error('จำนวนอะไหล่ต้องเป็นจำนวนเต็มมากกว่า 0');totals.set(id,(totals.get(id)||0)+q);}
+        for(const [id,q] of totals){const idx=items.findIndex(x=>String(x.id)===id);if(idx<0)throw new Error('ไม่พบอะไหล่ '+id);if(Number(items[idx].quantity||0)<q)throw new Error('อะไหล่ '+items[idx].name+' คงเหลือไม่เพียงพอ');}
+        for(const [id,q] of totals){const idx=items.findIndex(x=>String(x.id)===id),item={...items[idx]};item.quantity=Number(item.quantity||0)-q;item.updatedAt=new Date().toISOString();items[idx]=item;movements.push({id:randomToken(8),itemId:id,type:'repair_use',quantity:q,balance:item.quantity,reference:String(ticket.id),by:user.email,at:new Date().toISOString()});}
+        const safeTicket={...ticket,materials:[...totals].map(([itemId,quantity])=>({itemId,quantity})),created_by:user.user_id||user.id,created_by_email:user.email,created_at:new Date().toISOString()};
+        return {...current,tickets:[safeTicket,...tickets],stockItems:items,stockMovements:movements};
+      });
+      await audit(env,user,'repair.create.with_stock','tickets',String(ticket.id),{materials});
+      return json({ok:true,ticket:result.state.tickets.find(x=>String(x.id)===String(ticket.id)),stockItems:result.state.stockItems},201);
+    } catch(e) { return json({error:e.message||'บันทึกงานซ่อมและตัดสต๊อกไม่สำเร็จ'},400); }
+  }
+  const addMatch=url.pathname.match(/^\/api\/records\/(tickets|assets|pmPlans)$/);
+  if(addMatch&&method==='POST') {
+    const body=await request.json().catch(()=>null); try { const item=await appendRecord(env,user,addMatch[1],body?.item); return json({ok:true,item},201); } catch(e) { return json({error:e.message||'Unable to add record'},400); }
+  }
+  const recordMatch=url.pathname.match(/^\/api\/records\/(tickets|assets|pmPlans)\/([^/]+)$/);
+  if(recordMatch&&(method==='PUT'||method==='DELETE')) {
+    if(user.role!=='admin') return json({error:'User มีสิทธิ์เพิ่มข้อมูลใหม่เท่านั้น'},403);
+    const [,collection,id]=recordMatch; const recordId=decodeURIComponent(id);
+    const body=method==='PUT'?await request.json().catch(()=>null):null;
+    if(method==='PUT'&&!body?.item) return json({error:'Invalid record'},400);
+    await mutateStateCAS(env, current => {
+      const list=current[collection] || [];
+      const nextList=method==='DELETE'
+        ? list.filter(x=>String(x.id)!==recordId)
+        : list.map(x=>String(x.id)===recordId?{...body.item,created_by:x.created_by,created_by_email:x.created_by_email,created_at:x.created_at}:x);
+      return {...current,[collection]:nextList};
+    });
+    await audit(env,user,method==='DELETE'?'record.delete':'record.update',collection,recordId); return json({ok:true});
+  }
+  if(url.pathname==='/api/backup'&&method==='POST') {
+    if(user.role!=='admin') return json({error:'เฉพาะ Admin เท่านั้นที่สำรองข้อมูลได้'},403);
+    const data=await readState(env), id=randomToken(12), key=`backups/${new Date().toISOString().replace(/[:.]/g,'-')}-${id}.json`;
+    await env.BUCKET.put(key,JSON.stringify({format:'maintenance-v2-backup',version:1,createdAt:new Date().toISOString(),createdBy:user.email,state:data.state}),{httpMetadata:{contentType:'application/json'}});
+    await env.DB.prepare(`INSERT INTO app_backups(id,object_key,note) VALUES(?,?,?)`).bind(id,key,'Admin backup').run(); await audit(env,user,'backup.create'); return json({ok:true,id,key});
+  }
+  if(url.pathname==='/api/backups'&&method==='GET') {
+    if(user.role!=='admin') return json({error:'เฉพาะ Admin เท่านั้น'},403);
+    const rows=await env.DB.prepare(`SELECT id,object_key,created_at,note FROM app_backups ORDER BY created_at DESC LIMIT 50`).all(); return json({items:rows.results||[]});
+  }
+  const restore=url.pathname.match(/^\/api\/backup\/([^/]+)\/restore$/);
+  if(restore&&method==='POST') {
+    if(user.role!=='admin') return json({error:'เฉพาะ Admin เท่านั้นที่กู้คืนข้อมูลได้'},403);
+    const row=await env.DB.prepare(`SELECT object_key FROM app_backups WHERE id=?`).bind(restore[1]).first(); if(!row) return json({error:'Backup not found'},404);
+    const obj=await env.BUCKET.get(row.object_key); if(!obj) return json({error:'Backup file missing'},404);
+    const payload=await obj.json(); if(payload?.format!=='maintenance-v2-backup'||!payload.state) return json({error:'Invalid backup file'},400);
+    const next=mergeState(payload.state); await mutateStateCAS(env,()=>next); await audit(env,user,'backup.restore',null,restore[1]); return json({ok:true});
+  }
+  return json({error:'Not found'},404);
+}
+export default {
+  async fetch(request, env) {
+    const url=new URL(request.url);
+    if(url.pathname.startsWith('/api/')||url.pathname==='/auth/callback') {
+      try { return await routeApi(request,env,url); } catch(e) { return json({error:'Internal server error'},500); }
+    }
+    if(url.pathname==='/logout') return Response.redirect(url.origin+'/',303);
+    const site = await env.BUCKET.get('__maintenance_site/index.html');
+    if (!site) return new Response('Maintenance UI asset is missing', { status: 503 });
+    return new Response(site.body, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } });
+  }
+};));
+  if(consumeMatch&&method==='POST') {
+    const ticketId=decodeURIComponent(consumeMatch[1]),body=await request.json().catch(()=>null),materials=Array.isArray(body?.materials)?body.materials:[];
+    if(!materials.length||materials.length>100) return json({error:'กรุณาระบุรายการอะไหล่ที่ใช้'},400);
+    try {
+      const result=await mutateStateCAS(env,current=>{
+        const tickets=[...(current.tickets||[])],ti=tickets.findIndex(x=>String(x.id)===ticketId);
+        if(ti<0) throw new Error('ไม่พบใบงานซ่อม');
+        const totals=new Map();
+        for(const m of materials){const id=String(m.itemId||''),q=Number(m.quantity);if(!id||!Number.isInteger(q)||q<=0)throw new Error('จำนวนอะไหล่ต้องเป็นจำนวนเต็มมากกว่า 0');totals.set(id,(totals.get(id)||0)+q);}
+        const items=[...(current.stockItems||[])],movements=[...(current.stockMovements||[])];
+        for(const [id,q] of totals){const idx=items.findIndex(x=>String(x.id)===id);if(idx<0)throw new Error('ไม่พบอะไหล่ '+id);if(Number(items[idx].quantity||0)<q)throw new Error('อะไหล่ '+items[idx].name+' คงเหลือไม่เพียงพอ');}
+        for(const [id,q] of totals){const idx=items.findIndex(x=>String(x.id)===id),item={...items[idx]};item.quantity=Number(item.quantity||0)-q;item.updatedAt=new Date().toISOString();items[idx]=item;movements.push({id:randomToken(8),itemId:id,type:'repair_use',quantity:q,balance:item.quantity,reference:ticketId,by:user.email,at:new Date().toISOString()});}
+        const t={...tickets[ti]},used=[...(t.usedMaterials||[])];
+        for(const [itemId,quantity] of totals){const old=used.find(x=>String(x.itemId)===itemId);if(old)old.quantity=Number(old.quantity||0)+quantity;else used.push({itemId,quantity});}
+        t.usedMaterials=used;tickets[ti]=t;
+        return {...current,tickets,stockItems:items,stockMovements:movements};
+      });
+      await audit(env,user,'repair.material.consume','tickets',ticketId,{materials});
+      return json({ok:true,ticket:result.state.tickets.find(x=>String(x.id)===ticketId),stockItems:result.state.stockItems},200);
+    } catch(e) { return json({error:e.message||'บันทึกการใช้อะไหล่ไม่สำเร็จ'},400); }
+  }
   if(url.pathname==='/api/tickets/with-stock'&&method==='POST') {
     const body=await request.json().catch(()=>null), ticket=body?.ticket, materials=Array.isArray(body?.materials)?body.materials:[];
     if(!ticket||typeof ticket!=='object'||!String(ticket.id||'').trim()) return json({error:'ข้อมูลใบงานซ่อมไม่ถูกต้อง'},400);
