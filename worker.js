@@ -16,7 +16,7 @@ const DEFAULT_STATE = {
   ],
   locations: ['อาคาร A ชั้น 1 ล็อบบี้', 'อาคาร A ชั้น 3 ห้องประชุม', 'อาคาร B ชั้น 2 สำนักงาน', 'ห้องปั๊มน้ำ ชั้นใต้ดิน B1', 'ดาดฟ้า อาคาร A'],
   technicians: ['ช่างสมชาย (ไฟฟ้า)', 'ช่างวิชัย (แอร์)', 'ช่างนพดล (ประปา)', 'ทีมช่างอาคารกลาง'],
-  assets: [], tickets: [], pmPlans: []
+  assets: [], tickets: [], pmPlans: [], stockItems: [], stockMovements: []
 };
 const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra } });
 const corsHeaders = (origin) => ({ 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true', 'Vary': 'Origin' });
@@ -29,7 +29,7 @@ function mergeState(input) {
   const out = structuredClone(DEFAULT_STATE);
   if (!input || typeof input !== 'object' || Array.isArray(input)) return out;
   out.settings = { ...out.settings, ...(input.settings || {}), background: { ...out.settings.background, ...(input.settings?.background || {}) }, menuLabels: { ...out.settings.menuLabels, ...(input.settings?.menuLabels || {}) } };
-  for (const key of ['categories', 'locations', 'technicians', 'assets', 'tickets', 'pmPlans']) if (Array.isArray(input[key])) out[key] = input[key];
+  for (const key of ['categories', 'locations', 'technicians', 'assets', 'tickets', 'pmPlans', 'stockItems', 'stockMovements']) if (Array.isArray(input[key])) out[key] = input[key];
   return out;
 }
 async function ensureSchema(env) {
@@ -138,6 +138,58 @@ async function routeApi(request, env, url) {
       return next;
     }).then(result => { previousUpdatedAt = result.previousUpdatedAt; });
     await audit(env,user,'state.update',null,null,{previousUpdatedAt}); return json({ok:true,updatedAt:new Date().toISOString()});
+  }
+  if(url.pathname==='/api/stock/items'&&method==='POST') {
+    if(user.role!=='admin') return json({error:'เฉพาะ Admin เท่านั้นที่เพิ่มหรือแก้ไขรายการสต๊อกได้'},403);
+    const body=await request.json().catch(()=>null), item=body?.item;
+    if(!item||typeof item!=='object'||!String(item.id||'').trim()||!String(item.name||'').trim()||!String(item.unit||'').trim()) return json({error:'กรุณาระบุรหัส ชื่อ และหน่วยนับสินค้า'},400);
+    const result=await mutateStateCAS(env,current=>{
+      const items=current.stockItems||[];
+      if(items.some(x=>String(x.id).toLowerCase()===String(item.id).toLowerCase()||String(x.barcode||'')&&String(x.barcode)===String(item.barcode||''))) throw new Error('รหัสสินค้าหรือบาร์โค้ดซ้ำ');
+      const qty=Math.max(0,Number(item.quantity)||0);
+      const nextItem={id:String(item.id).trim(),name:String(item.name).trim(),barcode:String(item.barcode||'').trim(),unit:String(item.unit).trim(),category:String(item.category||'ทั่วไป'),minStock:Math.max(0,Number(item.minStock)||0),quantity:qty,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+      return {...current,stockItems:[...items,nextItem],stockMovements:[...(current.stockMovements||[]),{id:randomToken(8),itemId:nextItem.id,type:'initial',quantity:qty,balance:qty,reference:'เพิ่มรายการสินค้า',by:user.email,at:new Date().toISOString()}]};
+    });
+    await audit(env,user,'stock.item.create','stockItems',String(item.id));
+    return json({ok:true,item:result.state.stockItems.find(x=>String(x.id)===String(item.id))},201);
+  }
+  if(url.pathname==='/api/stock/move'&&method==='POST') {
+    if(user.role!=='admin') return json({error:'เฉพาะ Admin เท่านั้นที่ปรับยอดสต๊อกได้'},403);
+    const body=await request.json().catch(()=>null), itemId=String(body?.itemId||''), qty=Number(body?.quantity), type=String(body?.type||'');
+    if(!itemId||!Number.isFinite(qty)||qty<=0||!['receive','issue','adjust'].includes(type)) return json({error:'ข้อมูลเคลื่อนไหวสต๊อกไม่ถูกต้อง'},400);
+    try {
+      const result=await mutateStateCAS(env,current=>{
+        const items=[...(current.stockItems||[])], idx=items.findIndex(x=>String(x.id)===itemId);
+        if(idx<0) throw new Error('ไม่พบสินค้าในสต๊อก');
+        const item={...items[idx]}, delta=type==='receive'?qty:type==='issue'?-qty:qty-Number(item.quantity||0);
+        const balance=Number(item.quantity||0)+delta;
+        if(balance<0) throw new Error('จำนวนคงเหลือไม่เพียงพอ');
+        item.quantity=balance; item.updatedAt=new Date().toISOString(); items[idx]=item;
+        const movement={id:randomToken(8),itemId,type,quantity:Math.abs(delta),balance,reference:String(body.reference||''),by:user.email,at:new Date().toISOString(),note:String(body.note||'')};
+        return {...current,stockItems:items,stockMovements:[...(current.stockMovements||[]),movement]};
+      });
+      await audit(env,user,'stock.move','stockItems',itemId,{type,quantity:qty});
+      return json({ok:true,item:result.state.stockItems.find(x=>String(x.id)===itemId)});
+    } catch(e) { return json({error:e.message||'ปรับยอดสต๊อกไม่สำเร็จ'},400); }
+  }
+  if(url.pathname==='/api/tickets/with-stock'&&method==='POST') {
+    const body=await request.json().catch(()=>null), ticket=body?.ticket, materials=Array.isArray(body?.materials)?body.materials:[];
+    if(!ticket||typeof ticket!=='object'||!String(ticket.id||'').trim()) return json({error:'ข้อมูลใบงานซ่อมไม่ถูกต้อง'},400);
+    if(materials.length>100) return json({error:'รายการอะไหล่มากเกินไป'},400);
+    try {
+      const result=await mutateStateCAS(env,current=>{
+        const tickets=[...(current.tickets||[])], items=[...(current.stockItems||[])], movements=[...(current.stockMovements||[])];
+        if(tickets.some(x=>String(x.id)===String(ticket.id))) throw new Error('รหัสงานซ่อมซ้ำ กรุณาลองบันทึกอีกครั้ง');
+        const totals=new Map();
+        for(const m of materials){const id=String(m.itemId||''),q=Number(m.quantity);if(!id||!Number.isInteger(q)||q<=0)throw new Error('จำนวนอะไหล่ต้องเป็นจำนวนเต็มมากกว่า 0');totals.set(id,(totals.get(id)||0)+q);}
+        for(const [id,q] of totals){const idx=items.findIndex(x=>String(x.id)===id);if(idx<0)throw new Error('ไม่พบอะไหล่ '+id);if(Number(items[idx].quantity||0)<q)throw new Error('อะไหล่ '+items[idx].name+' คงเหลือไม่เพียงพอ');}
+        for(const [id,q] of totals){const idx=items.findIndex(x=>String(x.id)===id),item={...items[idx]};item.quantity=Number(item.quantity||0)-q;item.updatedAt=new Date().toISOString();items[idx]=item;movements.push({id:randomToken(8),itemId:id,type:'repair_use',quantity:q,balance:item.quantity,reference:String(ticket.id),by:user.email,at:new Date().toISOString()});}
+        const safeTicket={...ticket,materials:[...totals].map(([itemId,quantity])=>({itemId,quantity})),created_by:user.user_id||user.id,created_by_email:user.email,created_at:new Date().toISOString()};
+        return {...current,tickets:[safeTicket,...tickets],stockItems:items,stockMovements:movements};
+      });
+      await audit(env,user,'repair.create.with_stock','tickets',String(ticket.id),{materials});
+      return json({ok:true,ticket:result.state.tickets.find(x=>String(x.id)===String(ticket.id)),stockItems:result.state.stockItems},201);
+    } catch(e) { return json({error:e.message||'บันทึกงานซ่อมและตัดสต๊อกไม่สำเร็จ'},400); }
   }
   const addMatch=url.pathname.match(/^\/api\/records\/(tickets|assets|pmPlans)$/);
   if(addMatch&&method==='POST') {
