@@ -143,6 +143,7 @@ async function routeApi(request, env, url) {
     if(user.role!=='admin') return json({error:'เฉพาะ Admin เท่านั้นที่เพิ่มหรือแก้ไขรายการสต๊อกได้'},403);
     const body=await request.json().catch(()=>null), item=body?.item;
     if(!item||typeof item!=='object'||!String(item.id||'').trim()||!String(item.name||'').trim()||!String(item.unit||'').trim()) return json({error:'กรุณาระบุรหัส ชื่อ และหน่วยนับสินค้า'},400);
+    try {
     const result=await mutateStateCAS(env,current=>{
       const items=current.stockItems||[];
       if(items.some(x=>String(x.id).toLowerCase()===String(item.id).toLowerCase()||String(x.barcode||'')&&String(x.barcode)===String(item.barcode||''))) throw new Error('รหัสสินค้าหรือบาร์โค้ดซ้ำ');
@@ -152,6 +153,7 @@ async function routeApi(request, env, url) {
     });
     await audit(env,user,'stock.item.create','stockItems',String(item.id));
     return json({ok:true,item:result.state.stockItems.find(x=>String(x.id)===String(item.id))},201);
+    } catch(e) { return json({error:e.message||'เพิ่มสินค้าไม่สำเร็จ'},400); }
   }
   if(url.pathname==='/api/stock/move'&&method==='POST') {
     if(user.role!=='admin') return json({error:'เฉพาะ Admin เท่านั้นที่ปรับยอดสต๊อกได้'},403);
